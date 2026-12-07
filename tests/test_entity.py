@@ -103,39 +103,60 @@ async def test_entity_created_with_source_attributes(hass: HomeAssistant, clock)
     assert st.attributes["source"] == SRC
 
 
-def source_on_device(hass, device_name, name_by_user=None):
-    """sensor.src, an entity of a device (its registries' entries)."""
+def source_on_device(hass, original_name, name=None):
+    """sensor.src, an entity of the device Météo-France, named by its integration apart from
+    the device (has_entity_name), or not; renamed by the user (name), or not."""
     from homeassistant.helpers import device_registry as dr
     from pytest_homeassistant_custom_component.common import MockConfigEntry
 
     entry = MockConfigEntry(domain="demo")
     entry.add_to_hass(hass)
-    device = dr.async_get(hass).async_get_or_create(config_entry_id=entry.entry_id, identifiers={("demo", "d")}, name=device_name)
-    if name_by_user:
-        dr.async_get(hass).async_update_device(device.id, name_by_user=name_by_user)
-    er.async_get(hass).async_get_or_create("sensor", "demo", "p", suggested_object_id="src", device_id=device.id)
+    device = dr.async_get(hass).async_get_or_create(config_entry_id=entry.entry_id, identifiers={("demo", "d")}, name="Météo-France")
+    reg = er.async_get(hass)
+    reg.async_get_or_create(
+        "sensor", "demo", "p", suggested_object_id="src", device_id=device.id,
+        has_entity_name=True, original_name=original_name,
+    )
+    if name:
+        reg.async_update_entity(SRC, name=name)
 
 
 @pytest.mark.parametrize(
-    "device, by_user, friendly, expected",
+    "original_name, name, friendly, expected",
     [
-        ("Météo-France", None, "Météo-France Pression atmosphérique", "Pression atmosphérique (Filtered)"),
-        ("Météo-France", "Villeveyrac", "Villeveyrac Pression atmosphérique", "Pression atmosphérique (Filtered)"),
-        ("Météo-France", None, "Météo-France", "Météo-France (Filtered)"),           # the device's main entity
-        ("Météo-France", None, "Pression", "Pression (Filtered)"),                   # not starting with it
+        ("Pression atmosphérique", None, "Météo-France Pression atmosphérique", "Pression atmosphérique (Filtered)"),
+        ("Pression atmosphérique", "Pression", "Météo-France Pression", "Pression (Filtered)"),   # renamed by the user
+        (None, None, "Météo-France", "Météo-France (Filtered)"),                                   # the device's main entity
     ],
 )
-async def test_name_without_the_device_s(hass: HomeAssistant, clock, device, by_user, friendly, expected):
-    """The filtered entity is named after the source's own name: its friendly name less its
-    device's name (Home Assistant puts it in front), as history-explorer-card's nameMode:
-    entity. Renaming the source follows."""
-    source_on_device(hass, device, by_user)
+async def test_name_without_the_device_s(hass: HomeAssistant, clock, original_name, name, friendly, expected):
+    """The filtered entity is named after the source's own name, as Home Assistant keeps it in
+    its entity registry — not its friendly name, which has the device's name in front."""
+    source_on_device(hass, original_name, name)
     hass.states.async_set(SRC, "1013", {**ATTRS, "friendly_name": friendly})
     await setup_lowpass(hass, sensors=[{"source": SRC, "tau": 60}])
     assert hass.states.get(OUT).attributes["friendly_name"] == expected
-    await feed(hass, clock, [(10, 1013.2)], {**ATTRS, "friendly_name": f"{by_user or device} Pression au sol"})
-    if expected != f"{device} (Filtered)":
-        assert hass.states.get(OUT).attributes["friendly_name"] == "Pression au sol (Filtered)"
+
+
+async def test_name_follows_a_renamed_source(hass: HomeAssistant, clock):
+    source_on_device(hass, "Pression atmosphérique")
+    hass.states.async_set(SRC, "1013", {**ATTRS, "friendly_name": "Météo-France Pression atmosphérique"})
+    await setup_lowpass(hass, sensors=[{"source": SRC, "tau": 60}])
+    er.async_get(hass).async_update_entity(SRC, name="Pression au sol")
+    await feed(hass, clock, [(10, 1013.2)], {**ATTRS, "friendly_name": "Météo-France Pression au sol"})
+    assert hass.states.get(OUT).attributes["friendly_name"] == "Pression au sol (Filtered)"
+
+
+def test_own_name_from_home_assistant_s_entity_name():
+    """Home Assistant 2026.11: the registry entry's entity_name, its own name without the
+    device's (the user's name, else the integration's less the device's prefix)."""
+    from types import SimpleNamespace
+
+    from custom_components.lowpass_dt.config import entry_own_name
+
+    assert entry_own_name(SimpleNamespace(entity_name="Pression atmosphérique"), "Météo-France Pression atmosphérique") == "Pression atmosphérique"
+    assert entry_own_name(SimpleNamespace(entity_name=""), "Météo-France") == "Météo-France"
+    assert entry_own_name(None, "Salon") == "Salon"
 
 
 async def test_name_option_sets_entity_id(hass: HomeAssistant, clock):

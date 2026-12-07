@@ -361,20 +361,31 @@ def slugify_name(text: str) -> str:
 
 
 # ------------------------------------------------------------
-# The source's own name: its friendly name less its device's, as history-explorer-card's
-# nameMode: entity (Home Assistant gives the device's name in front of the entity's)
+# The source's own name, without its device's (Home Assistant puts the device's name in front
+# of the entity's in the friendly name): the entity registry's own name, as Home Assistant
+# shows it (entity_name, 2026.11)
 # ------------------------------------------------------------
-def source_own_name(hass: HomeAssistant, source: str, friendly: str) -> str:
-    from homeassistant.helpers import device_registry as dr, entity_registry as er
+def entry_own_name(entry, friendly: str) -> str:
+    if entry is None:
+        # (no registry entry, so no device: the friendly name is the entity's)
+        return friendly
+    if hasattr(entry, "entity_name"):
+        own = entry.entity_name
+    elif entry.name:
+        own = entry.name
+    elif entry.has_entity_name:
+        # (before 2026.11: an integration naming its entities apart from their device)
+        own = entry.original_name
+    else:
+        own = None
+    # (none: the device's main entity, named as the device)
+    return own or friendly
 
-    entry = er.async_get(hass).async_get(source)
-    device = dr.async_get(hass).async_get(entry.device_id) if entry and entry.device_id else None
-    device_name = (device.name_by_user or device.name) if device else None
-    if device_name and friendly.startswith(device_name):
-        own = friendly[len(device_name):].strip()
-        if own:
-            return own
-    return friendly
+
+def source_own_name(hass: HomeAssistant, source: str, friendly: str) -> str:
+    from homeassistant.helpers import entity_registry as er
+
+    return entry_own_name(er.async_get(hass).async_get(source), friendly)
 
 
 # ------------------------------------------------------------
