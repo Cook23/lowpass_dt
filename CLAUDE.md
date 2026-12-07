@@ -125,7 +125,10 @@ Explorer"), or the user pastes them here.
 | `config.py` (parsing), `sensor.py` `_resolve_auto_circular` (auto-detection) | `_circularPeriod` |
 
 - absent / `null` / `none` (trimmed, any case): automatic — state class `measurement_angle`,
-  or a unit of exactly `°` (not `°C`/`°F`), gives a period of 360;
+  or a unit of exactly `°` (not `°C`/`°F`), gives a period of 360; a unit of `°` not when the
+  entity's name (its entity_id or its own name) says it is no direction —
+  `elevation|altitude|zenith|inclin|latitude` (`attributes.py` `is_not_around_a_circle`,
+  lowpass_dt v1.4.7; passed on to the card, December 2026);
 - `false`: never circular;
 - a number or numeric string: that period; `2pi` (any case, all spaces removed): 2π;
 - anything else (including `true`), or a period ≤ 0 or non-finite: off, with a warning.
