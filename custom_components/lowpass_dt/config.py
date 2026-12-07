@@ -361,6 +361,23 @@ def slugify_name(text: str) -> str:
 
 
 # ------------------------------------------------------------
+# The source's own name: its friendly name less its device's, as history-explorer-card's
+# nameMode: entity (Home Assistant gives the device's name in front of the entity's)
+# ------------------------------------------------------------
+def source_own_name(hass: HomeAssistant, source: str, friendly: str) -> str:
+    from homeassistant.helpers import device_registry as dr, entity_registry as er
+
+    entry = er.async_get(hass).async_get(source)
+    device = dr.async_get(hass).async_get(entry.device_id) if entry and entry.device_id else None
+    device_name = (device.name_by_user or device.name) if device else None
+    if device_name and friendly.startswith(device_name):
+        own = friendly[len(device_name):].strip()
+        if own:
+            return own
+    return friendly
+
+
+# ------------------------------------------------------------
 # Name + slug computation (single source of truth)
 # ------------------------------------------------------------
 def compute_name_and_slug(
@@ -379,7 +396,9 @@ def compute_name_and_slug(
             base = (st.attributes or {}).get("friendly_name")
         if base and base.startswith("sensor."):
             base = None
-        if not base:
+        if base:
+            base = source_own_name(hass, cfg.source, base)
+        else:
             if "." in cfg.source:
                 base = cfg.source.split(".", 1)[1]
             else:

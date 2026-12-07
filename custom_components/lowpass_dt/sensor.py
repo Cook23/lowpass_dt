@@ -18,6 +18,7 @@ from .config import (
     parse_state,
     slugify_name,
     source_display_name,
+    source_own_name,
 )
 
 from .const import ABSENT_SINCE_RUN, DOMAIN
@@ -422,7 +423,7 @@ class LowpassDtSensor(SensorEntity, RestoreEntity):
                 base2 = (st2.attributes or {}).get("friendly_name")
                 if not base2 or base2.startswith("sensor."):
                     return
-                name = source_display_name(base2, self.cfg)
+                name = source_display_name(source_own_name(self.hass, self.cfg.source, base2), self.cfg)
                 if name != self._attr_name:
                     self._attr_name = name
                     self.async_write_ha_state()
