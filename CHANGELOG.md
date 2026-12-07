@@ -6,6 +6,12 @@ This changelog starts at **v1.3.14** — earlier versions were not tracked, exce
 
 ---
 
+## v1.4.7
+
+### Changed — the filtered entity's name without its device's
+
+- **Named after the source's own name.** Home Assistant puts the device's name in front of an entity's in its friendly name (*Météo-France Pression atmosphérique*), and the filtered entity took all of it (*Météo-France Pression atmosphérique (Filtered)*). The device's name — the one the user gave it first — is now taken off when the friendly name starts with it: *Pression atmosphérique (Filtered)*, as history-explorer-card's `nameMode: entity` names a curve. A source that is its device's main entity, named as the device, keeps its name. The `entity_id` does not change.
+
 ## v1.4.6
 
 ### Fixed — a meter's filtered value held above it for good
