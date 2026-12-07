@@ -263,6 +263,16 @@ def is_circular_attribute(attribute: str) -> bool:
     return bool(_ANGLE_NAMES.search(_leaf_name(attribute).lower()))
 
 
+# An entity's own state in °: an angle around a circle, unless its name says it is not — an
+# elevation, an altitude, a zenith angle, an inclination, a latitude (a sun's elevation below
+# the horizon, -67.68°, is not 292.32°)
+_NOT_AROUND_A_CIRCLE = re.compile(r"elevation|altitude|zenith|inclin|latitude")
+
+
+def is_not_around_a_circle(*names: str | None) -> bool:
+    return any(name and _NOT_AROUND_A_CIRCLE.search(name.lower()) for name in names)
+
+
 # ------------------------------------------------------------
 # What the filtered entity takes from the source, for an attribute
 # ------------------------------------------------------------

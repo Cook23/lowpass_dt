@@ -580,6 +580,29 @@ async def test_angle_vector_saved_and_restored(hass: HomeAssistant, clock):
     assert abs(ent.core.y_vec[0] - 0.625) < 0.1          # gone on from the saved vector
 
 
+@pytest.mark.parametrize(
+    "source, friendly, circular",
+    [
+        ("sensor.sun_solar_elevation", "Sun Solar elevation", False),
+        ("sensor.mat_altitude", "Altitude", False),
+        ("sensor.position_lat", "Latitude", False),
+        ("sensor.sun_solar_azimuth", "Sun Solar azimuth", True),
+        ("sensor.girouette", "Girouette", True),          # a name that says nothing: an angle, as before
+    ],
+)
+async def test_degrees_not_around_a_circle_by_name(hass: HomeAssistant, clock, source, friendly, circular):
+    """An entity's state in °: an angle around a circle, unless its name says it is not —
+    a sun's elevation below the horizon (-67.68°) was filtered as 292.32°."""
+    attrs = {"unit_of_measurement": "°", "state_class": "measurement", "friendly_name": friendly}
+    hass.states.async_set(source, "-67.68", attrs)
+    await setup_lowpass(hass, sensors=[{"source": source, "tau": 60}])
+    out = "sensor.lp_" + source.split(".", 1)[1]
+    ent = hass.data["entity_components"]["sensor"].get_entity(out)
+    assert (ent.core.period == 360.0) is circular
+    if not circular:
+        assert float(hass.states.get(out).state) == pytest.approx(-67.68)
+
+
 async def test_temperature_unit_is_not_an_angle(hass: HomeAssistant, clock):
     attrs = {"unit_of_measurement": "°C", "state_class": "measurement"}
     hass.states.async_set(SRC, "350", attrs)
