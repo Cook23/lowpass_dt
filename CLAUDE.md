@@ -125,7 +125,10 @@ Explorer"), or the user pastes them here.
 | `config.py` (parsing), `sensor.py` `_resolve_auto_circular` (auto-detection) | `_circularPeriod` |
 
 - absent / `null` / `none` (trimmed, any case): automatic — state class `measurement_angle`,
-  or a unit of exactly `°` (not `°C`/`°F`), gives a period of 360;
+  or a unit of exactly `°` (not `°C`/`°F`), gives a period of 360; a unit of `°` not when the
+  entity's name (its entity_id or its own name) says it is no direction —
+  `elevation|altitude|zenith|inclin|latitude` (`attributes.py` `is_not_around_a_circle`,
+  lowpass_dt v1.4.7; passed on to the card, December 2026);
 - `false`: never circular;
 - a number or numeric string: that period; `2pi` (any case, all spaces removed): 2π;
 - anything else (including `true`), or a period ≤ 0 or non-finite: off, with a warning.
@@ -194,6 +197,13 @@ Difference: the device_class / state_class derivation exists only here (the card
 need them).
 
 Introduced in lowpass_dt v1.4.1 / card v1.2.13.
+
+The filtered entity's name (`config.py` `source_own_name`, `entry_own_name`) is the source's
+own name from Home Assistant's entity registry (`entity_name`, 2026.11: the user's name, else
+the integration's without the device's prefix; before: `name`, else `original_name` with
+`has_entity_name`), not taken off the friendly name. The card's `nameMode: entity` (`nameOf`)
+names a curve so too; for a card, Home Assistant's own way is `hass.formatEntityName(stateObj,
+[{type: "entity"}])` (2026.4) — told to the card's session (December 2026).
 
 ### 4. The mean of a circular value — Home Assistant's rule, set by the user (November 2026)
 

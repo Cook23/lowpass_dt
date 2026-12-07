@@ -361,6 +361,34 @@ def slugify_name(text: str) -> str:
 
 
 # ------------------------------------------------------------
+# The source's own name, without its device's (Home Assistant puts the device's name in front
+# of the entity's in the friendly name): the entity registry's own name, as Home Assistant
+# shows it (entity_name, 2026.11)
+# ------------------------------------------------------------
+def entry_own_name(entry, friendly: str) -> str:
+    if entry is None:
+        # (no registry entry, so no device: the friendly name is the entity's)
+        return friendly
+    if hasattr(entry, "entity_name"):
+        own = entry.entity_name
+    elif entry.name:
+        own = entry.name
+    elif entry.has_entity_name:
+        # (before 2026.11: an integration naming its entities apart from their device)
+        own = entry.original_name
+    else:
+        own = None
+    # (none: the device's main entity, named as the device)
+    return own or friendly
+
+
+def source_own_name(hass: HomeAssistant, source: str, friendly: str) -> str:
+    from homeassistant.helpers import entity_registry as er
+
+    return entry_own_name(er.async_get(hass).async_get(source), friendly)
+
+
+# ------------------------------------------------------------
 # Name + slug computation (single source of truth)
 # ------------------------------------------------------------
 def compute_name_and_slug(
@@ -379,7 +407,9 @@ def compute_name_and_slug(
             base = (st.attributes or {}).get("friendly_name")
         if base and base.startswith("sensor."):
             base = None
-        if not base:
+        if base:
+            base = source_own_name(hass, cfg.source, base)
+        else:
             if "." in cfg.source:
                 base = cfg.source.split(".", 1)[1]
             else:

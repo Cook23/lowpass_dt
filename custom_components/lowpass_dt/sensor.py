@@ -11,13 +11,14 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.restore_state import ExtraStoredData
 from homeassistant.util import dt as dt_util
 
-from .attributes import attribute_at, attribute_value, derived_attributes, is_circular_attribute
+from .attributes import attribute_at, attribute_value, derived_attributes, is_circular_attribute, is_not_around_a_circle
 from .config import (
     LowpassCfg,
     CfgMeta,
     parse_state,
     slugify_name,
     source_display_name,
+    source_own_name,
 )
 
 from .const import ABSENT_SINCE_RUN, DOMAIN
@@ -422,7 +423,7 @@ class LowpassDtSensor(SensorEntity, RestoreEntity):
                 base2 = (st2.attributes or {}).get("friendly_name")
                 if not base2 or base2.startswith("sensor."):
                     return
-                name = source_display_name(base2, self.cfg)
+                name = source_display_name(source_own_name(self.hass, self.cfg.source, base2), self.cfg)
                 if name != self._attr_name:
                     self._attr_name = name
                     self.async_write_ha_state()
@@ -603,6 +604,13 @@ class LowpassDtSensor(SensorEntity, RestoreEntity):
         if self.cfg.attribute and not is_circular_attribute(self.cfg.attribute):
             # (a sun's elevation, a cover's tilt: in °, but not around a circle)
             angle_unit = False
+        elif not self.cfg.attribute and angle_unit:
+            st = self.hass.states.get(self.cfg.source)
+            friendly = (st.attributes or {}).get("friendly_name") if st else None
+            own = source_own_name(self.hass, self.cfg.source, friendly) if friendly else None
+            if is_not_around_a_circle(self.cfg.source.split(".", 1)[-1], own):
+                # (a sun's elevation: in °, but not around a circle)
+                angle_unit = False
         if self._attr_state_class == "measurement_angle" or angle_unit:
             self.core.set_period(360.0)
             self._circular_from_auto = True

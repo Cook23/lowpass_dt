@@ -6,6 +6,16 @@ This changelog starts at **v1.3.14** — earlier versions were not tracked, exce
 
 ---
 
+## v1.4.7
+
+### Fixed — a sun's elevation filtered as an angle around a circle
+
+- **A source in `°` was always taken for an angle around a circle.** A sun's elevation below the horizon, -67.68°, was filtered as 292.32°. A source in `°` whose name — its entity_id or its own name — says it is no direction (`elevation`, `altitude`, `zenith`, `inclination`, `latitude`) is now filtered as a plain number. `measurement_angle` is still always an angle; an attribute keeps its own rule (only a direction's name is an angle).
+
+### Changed — the filtered entity's name without its device's
+
+- **Named after the source's own name.** Home Assistant puts the device's name in front of an entity's in its friendly name (*Météo-France Pression atmosphérique*), and the filtered entity took all of it (*Météo-France Pression atmosphérique (Filtered)*). It now takes the source's own name from Home Assistant's entity registry — the name the user gave it, else the integration's without the device's (`entity_name`, Home Assistant 2026.11; before, the integration's own when it names its entities apart from their device): *Pression atmosphérique (Filtered)*. A source that is its device's main entity, and one without a registry entry, keep their friendly name. The `entity_id` does not change.
+
 ## v1.4.6
 
 ### Fixed — a meter's filtered value held above it for good
