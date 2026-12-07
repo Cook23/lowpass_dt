@@ -195,9 +195,12 @@ need them).
 
 Introduced in lowpass_dt v1.4.1 / card v1.2.13.
 
-The filtered entity's name (`config.py` `source_own_name`) is the source's friendly name less
-its device's name when it starts with it (the device's name given by the user first) — the
-card's `nameMode: entity` (`nameOf`), since lowpass_dt v1.4.7 / card v1.2.98.
+The filtered entity's name (`config.py` `source_own_name`, `entry_own_name`) is the source's
+own name from Home Assistant's entity registry (`entity_name`, 2026.11: the user's name, else
+the integration's without the device's prefix; before: `name`, else `original_name` with
+`has_entity_name`), not taken off the friendly name. The card's `nameMode: entity` (`nameOf`)
+names a curve so too; for a card, Home Assistant's own way is `hass.formatEntityName(stateObj,
+[{type: "entity"}])` (2026.4) — told to the card's session (December 2026).
 
 ### 4. The mean of a circular value — Home Assistant's rule, set by the user (November 2026)
 

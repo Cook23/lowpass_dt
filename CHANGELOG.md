@@ -10,7 +10,7 @@ This changelog starts at **v1.3.14** — earlier versions were not tracked, exce
 
 ### Changed — the filtered entity's name without its device's
 
-- **Named after the source's own name.** Home Assistant puts the device's name in front of an entity's in its friendly name (*Météo-France Pression atmosphérique*), and the filtered entity took all of it (*Météo-France Pression atmosphérique (Filtered)*). The device's name — the one the user gave it first — is now taken off when the friendly name starts with it: *Pression atmosphérique (Filtered)*, as history-explorer-card's `nameMode: entity` names a curve. A source that is its device's main entity, named as the device, keeps its name. The `entity_id` does not change.
+- **Named after the source's own name.** Home Assistant puts the device's name in front of an entity's in its friendly name (*Météo-France Pression atmosphérique*), and the filtered entity took all of it (*Météo-France Pression atmosphérique (Filtered)*). It now takes the source's own name from Home Assistant's entity registry — the name the user gave it, else the integration's without the device's (`entity_name`, Home Assistant 2026.11; before, the integration's own when it names its entities apart from their device): *Pression atmosphérique (Filtered)*. A source that is its device's main entity, and one without a registry entry, keep their friendly name. The `entity_id` does not change.
 
 ## v1.4.6
 

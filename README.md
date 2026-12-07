@@ -352,7 +352,7 @@ A deviation smaller than the deadband `D` is still written if it lasts: the long
 | `attribute` | string | — | None | Filter this attribute of the source instead of its state, or a sub-attribute by its path (`forecast.0.temperature`) — see [Filtering an attribute](#filtering-an-attribute). With `match`, the pattern applies to entities of every domain that have this attribute. |
 | `tau` | float | seconds | 60.0 | Low-pass time constant: the time constant of the system measured, or the time below which an event is not worth recording — ideally at least 10 times the source's usual reporting period (see [Fine-Tuning](#-fine-tuning)) |
 | `prefix` | string | — | `lp_` | Prefix for generated entity_id |
-| `suffix` | string | — | `(Filtered)` | Suffix added to the friendly name — the source's own name, its friendly name less its device's name (Home Assistant puts it in front): *Pression atmosphérique (Filtered)*, not *Météo-France Pression atmosphérique (Filtered)* |
+| `suffix` | string | — | `(Filtered)` | Suffix added to the source's own name, as Home Assistant's entity registry gives it — without its device's name, which Home Assistant puts in front in the friendly name: *Pression atmosphérique (Filtered)*, not *Météo-France Pression atmosphérique (Filtered)* |
 | `name` | string | — | None | Explicit friendly name (disables prefix/suffix) |
 | `unique_id` | string | — | auto | Optional unique_id seed (explicit sensors only) |
 | `deadband` | float | same unit as the source sensor | None | Fixed deadband threshold, in the source's own unit (W, °C, %, …). If set, disables the automatic (adaptive) deadband entirely — see below. |
