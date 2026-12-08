@@ -6,6 +6,12 @@ This changelog starts at **v1.3.14** — earlier versions were not tracked, exce
 
 ---
 
+## v1.4.8
+
+### Fixed — the `source` attribute of a filtered attribute
+
+- **It gave the entity alone** (`climate.salon`). The filtered entity's `source` attribute now names what it filters, as written in the configuration: `climate.salon.current_temperature` — a value that can be copied as is into lowpass_dt's `source:` or history-explorer-card's `entity:`.
+
 ## v1.4.7
 
 ### Fixed — a sun's elevation filtered as an angle around a circle
