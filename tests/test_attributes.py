@@ -224,7 +224,7 @@ async def test_attribute_written_after_the_entity_id(hass: HomeAssistant):
     await setup_lowpass(hass, sensors=[{"source": "climate.salon.current_temperature"}])
     st = hass.states.get("sensor.lp_salon_current_temperature")
     assert float(st.state) == pytest.approx(20.1)
-    assert st.attributes["source"] == "climate.salon"
+    assert st.attributes["source"] == "climate.salon.current_temperature"   # what it filters, as written in the YAML
 
 
 async def test_overrides_of_an_attribute(hass: HomeAssistant):

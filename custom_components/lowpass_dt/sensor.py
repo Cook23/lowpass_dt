@@ -390,7 +390,9 @@ class LowpassDtSensor(SensorEntity, RestoreEntity):
             self.core.update_from_source(self._last_source_value, dt_util.utcnow().timestamp())
 
         # ---- SOURCE via EXTRA_STATE ----
-        self._attr_extra_state_attributes["source"] = self.cfg.source
+        # (what the filter reads: the source, or the source and its attribute written as in
+        # the configuration, climate.salon.current_temperature)
+        self._attr_extra_state_attributes["source"] = self.cfg.key
 
         # ---- WRITE IMMEDIATELY IF VALUE OR STRUCTURE EXISTS ----
         if (

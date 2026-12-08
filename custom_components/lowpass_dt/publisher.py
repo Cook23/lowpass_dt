@@ -261,7 +261,7 @@ class Publisher:
         attributes = (
             self._debug_attributes(dt, dt_output, dt_output_sigma)
             if self.cfg.debug
-            else {"source": self.cfg.source}
+            else {"source": self.cfg.key}
         )
 
         self.time_last_pub = now
@@ -344,7 +344,7 @@ class Publisher:
     # ------------------------------------------------------------
     def _debug_attributes(self, dt, dt_output, dt_output_sigma):
         return {
-            "source": self.cfg.source,
+            "source": self.cfg.key,
             "unique_id": self.sensor.unique_id_seed,
 
             "tau_filter": self.cfg.tau,
