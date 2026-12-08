@@ -258,6 +258,8 @@ The value is read as [history-explorer-card](https://github.com/Cook23/history-e
 
 **Sub-attributes.** An attribute holding a dictionary or a list is read level by level, as history-explorer-card and mini-graph-card read it: the key in a dictionary, the index in a list — `attribute: rooms.salon.humidity`, `attribute: forecast.0.temperature`. The filtered entity is named "*Source : Rooms › Salon › Humidity (Filtered)*", `sensor.lp_<source>_rooms_salon_humidity`, and its unit, device class and whether it is an angle come from the last name that is not an index (`humidity`). An attribute whose own name holds a dot is taken as is. Only a new value at the end of the path is a sample.
 
+The filtered entity's `source` attribute names what it filters, written so: `climate.salon.current_temperature`.
+
 As in the card, the attribute can be written after the entity_id (`source: climate.salon.current_temperature`, `source: weather.home.forecast.0.temperature`), and `unit:` always wins. `device_class:` and `state_class:` set those too (`none`: none at all); with `unit:` alone, the device class is derived from it.
 
 ---
