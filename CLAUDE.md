@@ -100,9 +100,9 @@ Tests: see `tests/README.md`.
 ## Shared logic with history-explorer-card
 
 [Cook23/history-explorer-card](https://github.com/Cook23/history-explorer-card) (a Lovelace
-card, JavaScript) is a different project by the same author, and the two share the four
+card, JavaScript) is a different project by the same author, and the two share the five
 pieces of logic below (the `circular` values, the silence detection, the attribute units,
-the mean of an angle). A change to any of them here must be mirrored there (and vice versa),
+the mean of an angle, a lowpass_dt entity's source and entity_id). A change to any of them here must be mirrored there (and vice versa),
 or the docs on both sides become wrong. The card is worked on in its own Claude session; tell the user when a change here
 needs a matching change in the card.
 
@@ -217,3 +217,24 @@ of their sum. Here the filter's exponential weighting on those vectors (an EMA o
 sin, `y_vec`, `mean_vec`, saved across restarts); the card, a time-weighted mean over a group.
 σ stays the shortest-way differences to the mean. It replaced the mean along the circle
 (`m` with Σ w · wrap(x − m) = 0) in lowpass_dt v1.4.5 / card v1.2.91.
+
+### 5. A lowpass_dt entity, its source and its entity_id — the card reads what lowpass_dt writes
+
+| here | card 1.2 |
+|---|---|
+| `config.py` `slugify_name`; `sensor.py` (the `entity_id`, the `source` attribute), `publisher.py` | `history-series.js` `slugOf`; `card-config.js` `infoTargets` (a curve's *Info ▸*) |
+
+- The card knows a lowpass_dt entity by its integration in Home Assistant's registry
+  (`platform: lowpass_dt`), never by a `source` attribute alone (other integrations have one).
+- Its `source` attribute names what it filters, as written in the configuration (`cfg.key`):
+  an entity id (`sensor.x`), or the entity and its attribute dotted
+  (`climate.salon.current_temperature`, `weather.home.forecast.0.temperature` — v1.4.8 on).
+  The card reads it with `seriesOf`.
+- An entity filtering an attribute, with no `name:`, is `sensor.<prefix><source's
+  object_id>_<slug(attribute)>`; the one filtering the source's state, `sensor.<prefix><source's
+  object_id>`. The card finds the second from the first by taking `_` + slug(attribute) off its
+  entity_id (an entity_id renamed in Home Assistant, or a `name:`, defeats it: none found).
+- The slug: lowercased, every character neither a letter nor a digit (`isalnum`; the card's
+  `\p{L}\p{N}`) a `_`, none doubled nor at an end.
+- Changing the entity_id's naming, the slug or the form of `source` here breaks the card's
+  *Info ▸*: tell the user, for the card's session. Read by the card since v1.2.99.
