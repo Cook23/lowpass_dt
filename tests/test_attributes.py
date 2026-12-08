@@ -326,3 +326,30 @@ async def test_sub_attribute_source(hass: HomeAssistant):
     hass.states.async_set("weather.home", "sunny", changed)
     await hass.async_block_till_done()
     assert comp.get_entity("sensor.lp_home_forecast_0_temperature")._last_source_value == 25.0
+
+
+@pytest.mark.parametrize(
+    "original_name, name, expected",
+    [
+        (None, None, "Salon : Current temperature (Filtered)"),              # the device's main entity
+        ("Thermostat", None, "Thermostat : Current temperature (Filtered)"),  # named by its integration
+        ("Thermostat", "Clim", "Clim : Current temperature (Filtered)"),      # renamed by the user
+    ],
+)
+async def test_attribute_name_keeps_the_attribute_on_a_device(hass: HomeAssistant, original_name, name, expected):
+    """A source on a device: its own name from the entity registry (no device's name in
+    front), then the attribute's label — never the entity's name alone."""
+    from homeassistant.helpers import device_registry as dr
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    entry = MockConfigEntry(domain="demo")
+    entry.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(config_entry_id=entry.entry_id, identifiers={("demo", "d")}, name="Salon")
+    reg = er.async_get(hass)
+    reg.async_get_or_create("climate", "demo", "c", suggested_object_id="salon", device_id=device.id, has_entity_name=True, original_name=original_name)
+    if name:
+        reg.async_update_entity("climate.salon", name=name)
+    friendly = "Salon" if original_name is None else f"Salon {name or original_name}"
+    hass.states.async_set("climate.salon", "heat", {"friendly_name": friendly, "current_temperature": 20.1})
+    await setup_lowpass(hass, sensors=[{"source": "climate.salon.current_temperature"}])
+    assert hass.states.get("sensor.lp_salon_current_temperature").attributes["friendly_name"] == expected
