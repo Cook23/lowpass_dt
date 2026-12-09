@@ -20,11 +20,12 @@ def auto_enable_custom_integrations(enable_custom_integrations):
     yield
 
 
-async def setup_lowpass(hass, sensors=None, patterns=None):
-    """Set up lowpass_dt from a YAML-like dict and wait until it has settled."""
+async def setup_lowpass(hass, sensors=None, patterns=None, **options):
+    """Set up lowpass_dt from a YAML-like dict and wait until it has settled. options: the
+    ones given under lowpass_dt:, for every entry."""
     from homeassistant.setup import async_setup_component
 
-    conf = {}
+    conf = dict(options)
     if sensors is not None:
         conf["sensors"] = sensors
     if patterns is not None:

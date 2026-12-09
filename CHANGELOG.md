@@ -6,6 +6,16 @@ This changelog starts at **v1.3.14** — earlier versions were not tracked, exce
 
 ---
 
+## v1.4.10
+
+### Added — options for every entry
+
+- **An option given directly under `lowpass_dt:`** (`suffix`, `prefix`, `tau`, `round`, `silence`…) applies to every entry of `sensors:` and `patterns:` that does not give its own. Not `source`, `match`, `attribute`, `name` nor `unique_id`, which name one entity or one source; an entry with a `name` takes no `prefix` nor `suffix` from there. An invalid value there is reported once.
+
+### Fixed
+
+- **A key unknown directly under `lowpass_dt:`** (a typo, `sensor:` for `sensors:`) was not reported in the log: it is now, as in an entry.
+
 ## v1.4.9
 
 ### Changed — the filtered entity on its source's device
