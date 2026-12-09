@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 import dataclasses
 import fnmatch
 import logging
@@ -16,6 +17,10 @@ from .const import (
     CONF_PATTERNS,
     CONF_MATCH,
     CONF_ATTRIBUTE,
+    CONF_NAME,
+    CONF_PREFIX,
+    CONF_SUFFIX,
+    CONF_UNIQUE_ID,
     DOMAIN,
     ABSENT_SINCE_RUN,
 )
@@ -44,10 +49,23 @@ _RUN_KEY = f"{DOMAIN}_run"
 # Every known configuration key, taken from const.py (single source of truth)
 _ITEM_KEYS = {v for k, v in vars(const).items() if k.startswith("CONF_")} - {CONF_SENSORS, CONF_PATTERNS}
 
+# Options that may be given once under lowpass_dt:, for every entry (sensors and patterns)
+# that does not give its own: all but what names one entity or one source
+_DEFAULT_KEYS = _ITEM_KEYS - {CONF_SOURCE, CONF_MATCH, CONF_ATTRIBUTE, CONF_NAME, CONF_UNIQUE_ID}
+
+
+def _with_defaults(item: dict, defaults: dict) -> dict:
+    """The entry's options over the ones given under lowpass_dt:. An entry with a name of
+    its own takes no prefix nor suffix from them (they only make a name)."""
+    if item.get(CONF_NAME):
+        defaults = {k: v for k, v in defaults.items() if k not in (CONF_PREFIX, CONF_SUFFIX)}
+    return {**defaults, **item}
+
 
 def _warn_unknown_keys(where: str, item, allowed: set[str]) -> None:
-    """Report keys that would otherwise be silently ignored (typos)."""
-    if isinstance(item, dict):
+    """Report keys that would otherwise be silently ignored (typos). (The configuration
+    itself comes as a read-only mapping, not a dict.)"""
+    if isinstance(item, Mapping):
         for key in item.keys() - allowed:
             _LOGGER.warning("%s: unknown key %r ignored.", where, key)
 
@@ -115,9 +133,15 @@ async def async_setup_entry_loader(
     sensors_list = data.get(CONF_SENSORS, []) or []
     patterns_list = data.get(CONF_PATTERNS, []) or []
 
-    _warn_unknown_keys(DOMAIN, data, {CONF_SENSORS, CONF_PATTERNS})
+    _warn_unknown_keys(DOMAIN, data, {CONF_SENSORS, CONF_PATTERNS} | _DEFAULT_KEYS)
     for p in patterns_list:
         _warn_unknown_keys("patterns[]", p, _ITEM_KEYS - {CONF_SOURCE})
+
+    # Options given once under lowpass_dt:, checked once, their invalid values reported
+    # once: each entry is then built from them quietly, its own values checked on their own
+    defaults = {k: v for k, v in data.items() if k in _DEFAULT_KEYS}
+    if defaults:
+        build_cfg(defaults, source=DOMAIN, allow_unique_id=False)
 
     # Each pattern checked once, its invalid values reported once: it is built again,
     # quietly, for each of its sources — at each change of a source, on the dynamic path
@@ -126,7 +150,7 @@ async def async_setup_entry_loader(
         pat = _validate_pattern_item(p)
         if pat:
             build_cfg(p, source=pat, allow_unique_id=False)
-            patterns.append((p, pat))
+            patterns.append((_with_defaults(p, defaults), pat))
 
     # ------------------------------------------------------------
     # Track existing lowpass entities (recursion guard)
@@ -168,6 +192,8 @@ async def async_setup_entry_loader(
             source=source,
             allow_unique_id=True,
         )
+        if defaults:
+            cfg = build_cfg(_with_defaults(item, defaults), source=source, allow_unique_id=True, quiet=True)
         meta = make_meta(hass, cfg)
         names = explicit_names.setdefault(cfg.key, set())
         if meta.unique_id in desired_unique_ids and cfg.unique_id is None and cfg.name and cfg.name not in names:
@@ -430,4 +456,4 @@ async def async_setup_entry_loader(
         _maybe_add_new_entity,
     )
 
-    entry.async_on_unload(unsub_state_changed)
+    entry.async_on_unload(unsub_state_changed)

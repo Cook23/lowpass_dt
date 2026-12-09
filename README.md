@@ -19,6 +19,7 @@
 
 A quick look at the milestones — see [CHANGELOG.md](https://github.com/Cook23/lowpass_dt/blob/v1.4-dev/CHANGELOG.md) for the complete, version-by-version detail.
 
+- **v1.4.10** — Options given once under `lowpass_dt:`, for every entry (`suffix`, `tau`…).
 - **v1.4.4** — The 1.4 line out of beta. Several filters on one source, each with a `name` of its own.
 - **v1.4.3 (beta)** — Sub-attributes as the source, by their path (`forecast.0.temperature`), as history-explorer-card reads them.
 - **v1.4.1 (beta)** — An attribute as the source (`attribute:`, or `climate.salon.current_temperature`): a weather's wind speed, a thermostat's temperature, filtered into an ordinary sensor with its unit, device class and state class; `unit`, `device_class` and `state_class` to set them on any filtered entity.
@@ -232,6 +233,24 @@ lowpass_dt:
 ```
 
 No per-sensor tuning is required because parameters adapt automatically.
+
+### Options for every entry
+
+An option given directly under `lowpass_dt:` applies to every entry, of `sensors:` and of `patterns:`, that does not give its own:
+
+```yaml
+lowpass_dt:
+  suffix: "(lissé)"
+  tau: 300
+  sensors:
+    - source: sensor.power
+      tau: 30                       # its own wins
+    - source: sensor.temperature
+  patterns:
+    - match: "sensor.humidity_*"
+```
+
+All the options of an entry can be given there, except the ones that name one entity or one source (`source`, `match`, `attribute`, `name`, `unique_id`). An entry with a `name` takes no `prefix` nor `suffix` from there.
 
 ---
 
