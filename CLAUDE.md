@@ -205,6 +205,13 @@ the integration's without the device's prefix; before: `name`, else `original_na
 names a curve so too; for a card, Home Assistant's own way is `hass.formatEntityName(stateObj,
 [{type: "entity"}])` (2026.4) — told to the card's session (December 2026).
 
+Since v1.4.9 (decided by the user, asked by the card): a filtered entity whose source is on a
+device is put on that device (`sensor.py` `_link_to_source_device`: `async_entity_id_to_device`
+and `device_entry` from Home Assistant 2025.10, as derivative…; before, a `device_info` linking
+to it) and named within it, `has_entity_name` (`config.py` `name_in_device`): Home Assistant
+puts the device's name in front, on every version. The entity_id stays set by lowpass_dt
+(rule 5), checked on Home Assistant 2026.12.1 for new entities too.
+
 ### 4. The mean of a circular value — Home Assistant's rule, set by the user (November 2026)
 
 | here | card (1.2) |
