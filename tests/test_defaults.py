@@ -73,3 +73,48 @@ async def test_keys_of_one_entry_are_not_global(hass: HomeAssistant, caplog):
     for key in ("source", "name", "attribute", "unique_id", "match", "tua"):
         assert f"unknown key '{key}' ignored" in caplog.text
     assert friendly(hass, "sensor.lp_a").endswith("(Filtered)")
+
+
+async def test_global_options_never_change_an_entity_id(hass: HomeAssistant):
+    """A prefix given for every entry gives the entity_id of a new entity; one already
+    there keeps its own, through a change of the options and a reload."""
+    from homeassistant.helpers import entity_registry as er
+    hass.states.async_set("sensor.a", "1", ATTRS)
+    await setup_lowpass(hass, sensors=[{"source": "sensor.a"}], suffix="(lissé)")
+    entry = hass.config_entries.async_entries("lowpass_dt")[0]
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "suffix": "(autre)", "tau": 120})
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert [e.entity_id for e in er.async_get(hass).entities.values() if e.platform == "lowpass_dt"] == ["sensor.lp_a"]
+    assert friendly(hass, "sensor.lp_a") == "a (autre)"
+    assert entity(hass, "sensor.lp_a").cfg.tau == 120
+
+
+async def test_pattern_on_an_attribute_with_global_options(hass: HomeAssistant):
+    hass.states.async_set("climate.salon", "heat", {"friendly_name": "Salon", "current_temperature": 20.1})
+    await setup_lowpass(hass, patterns=[{"match": "climate.*", "attribute": "current_temperature"}], suffix="(lissé)", round=1)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+    await hass.async_block_till_done()
+    eid = "sensor.lp_salon_current_temperature"
+    assert friendly(hass, eid) == "Salon : Current temperature (lissé)"
+    assert entity(hass, eid).cfg.rounding == 1
+
+
+async def test_global_option_on_a_source_on_a_device(hass: HomeAssistant):
+    from homeassistant.helpers import device_registry as dr, entity_registry as er
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    ce = MockConfigEntry(domain="demo")
+    ce.add_to_hass(hass)
+    dev = dr.async_get(hass).async_get_or_create(config_entry_id=ce.entry_id, identifiers={("demo", "d")}, name="Météo-France")
+    er.async_get(hass).async_get_or_create("sensor", "demo", "p", suggested_object_id="p", device_id=dev.id, has_entity_name=True, original_name="Pression")
+    hass.states.async_set("sensor.p", "1013", {**ATTRS, "friendly_name": "Météo-France Pression"})
+    await setup_lowpass(hass, sensors=[{"source": "sensor.p"}], suffix="(lissé)")
+    assert friendly(hass, "sensor.lp_p") == "Météo-France Pression (lissé)"
+
+
+async def test_global_min_max_rate_checked_together_with_the_entry_s(hass: HomeAssistant):
+    """max_rate_dt for every entry, min_rate_dt in one: the entry gets both."""
+    hass.states.async_set("sensor.a", "1", ATTRS)
+    await setup_lowpass(hass, sensors=[{"source": "sensor.a", "min_rate_dt": 600}], max_rate_dt=30)
+    cfg = entity(hass, "sensor.lp_a").cfg
+    assert (cfg.max_rate_dt, cfg.min_rate_dt) == (30, 600)
