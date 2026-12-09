@@ -331,14 +331,15 @@ async def test_sub_attribute_source(hass: HomeAssistant):
 @pytest.mark.parametrize(
     "original_name, name, expected",
     [
-        (None, None, "Salon : Current temperature (Filtered)"),              # the device's main entity
-        ("Thermostat", None, "Thermostat : Current temperature (Filtered)"),  # named by its integration
-        ("Thermostat", "Clim", "Clim : Current temperature (Filtered)"),      # renamed by the user
+        (None, None, "Salon Current temperature (Filtered)"),                       # the device's main entity
+        ("Thermostat", None, "Salon Thermostat : Current temperature (Filtered)"),   # named by its integration
+        ("Thermostat", "Clim", "Salon Clim : Current temperature (Filtered)"),       # renamed by the user
     ],
 )
 async def test_attribute_name_keeps_the_attribute_on_a_device(hass: HomeAssistant, original_name, name, expected):
-    """A source on a device: its own name from the entity registry (no device's name in
-    front), then the attribute's label — never the entity's name alone."""
+    """A source on a device: the filtered entity on that device, named within it — the
+    source's own name (none for the device's main entity), then the attribute's label —
+    Home Assistant putting the device's name in front. Never the entity's name alone."""
     from homeassistant.helpers import device_registry as dr
     from pytest_homeassistant_custom_component.common import MockConfigEntry
 

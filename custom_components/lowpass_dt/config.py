@@ -365,10 +365,11 @@ def slugify_name(text: str) -> str:
 # of the entity's in the friendly name): the entity registry's own name, as Home Assistant
 # shows it (entity_name, 2026.11)
 # ------------------------------------------------------------
-def entry_own_name(entry, friendly: str) -> str:
+def entry_own_part(entry) -> str | None:
+    """The entity's own name, without its device's; None for a device's main entity
+    (named as the device), or with no registry entry."""
     if entry is None:
-        # (no registry entry, so no device: the friendly name is the entity's)
-        return friendly
+        return None
     if hasattr(entry, "entity_name"):
         own = entry.entity_name
     elif entry.name:
@@ -378,8 +379,27 @@ def entry_own_name(entry, friendly: str) -> str:
         own = entry.original_name
     else:
         own = None
-    # (none: the device's main entity, named as the device)
-    return own or friendly
+    return own or None
+
+
+def entry_own_name(entry, friendly: str) -> str:
+    # (none: the device's main entity, named as the device; or no registry entry, so no
+    # device: the friendly name is the entity's)
+    return entry_own_part(entry) or friendly
+
+
+def name_in_device(own: str | None, cfg: LowpassCfg) -> str:
+    """The filtered entity's name within its source's device, which Home Assistant puts in
+    front: the source's own name (none for the device's main entity), its attribute, the
+    suffix — "Pression atmosphérique (Filtered)", "Current temperature (Filtered)",
+    "(Filtered)"."""
+    from .attributes import attribute_label
+
+    base = own
+    if cfg.attribute:
+        label = attribute_label(cfg.attribute)
+        base = f"{own} : {label}" if own else label
+    return f"{base} {cfg.suffix}" if base else cfg.suffix
 
 
 def source_own_name(hass: HomeAssistant, source: str, friendly: str) -> str:

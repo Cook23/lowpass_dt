@@ -525,3 +525,33 @@ async def test_yaml_section_removed(hass: HomeAssistant):
     await hass.async_block_till_done()
     assert hass.config_entries.async_entries("lowpass_dt") == []
     assert hass.states.get("sensor.lp_src") is None
+
+
+async def test_broad_pattern_over_a_source_on_a_device(hass: HomeAssistant):
+    """A broad pattern over a source on a device: one filtered entity, on that device, named
+    within it — never filtered again (no lp_lp_…), through a rename and restarts."""
+    from homeassistant.helpers import device_registry as dr
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    entry = MockConfigEntry(domain="demo")
+    entry.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(config_entry_id=entry.entry_id, identifiers={("demo", "d")}, name="Météo-France")
+    reg = er.async_get(hass)
+    reg.async_get_or_create("sensor", "demo", "p", suggested_object_id="villeveyrac_pressure", device_id=device.id, has_entity_name=True, original_name="Pression atmosphérique")
+    eid = "sensor.villeveyrac_pressure"
+    hass.states.async_set(eid, "1013", {**ATTRS, "friendly_name": "Météo-France Pression atmosphérique"})
+    await setup_lowpass(hass, patterns=[{"match": "sensor.*"}])
+    await start(hass)
+    for k in range(20):
+        hass.states.async_set(eid, str(1013 + k / 10), {**ATTRS, "friendly_name": "Météo-France Pression atmosphérique"})
+        await hass.async_block_till_done()
+    reg.async_update_entity(eid, name="Pression")
+    hass.states.async_set(eid, "1015", {**ATTRS, "friendly_name": "Météo-France Pression"})
+    await hass.async_block_till_done()
+    for run in ("run 2", "run 3"):
+        await restart(hass, run)
+        hass.states.async_set(eid, "1016", {**ATTRS, "friendly_name": "Météo-France Pression"})
+        await hass.async_block_till_done()
+    assert lowpass_ids(hass) == ["sensor.lp_villeveyrac_pressure"]
+    assert reg.async_get("sensor.lp_villeveyrac_pressure").device_id == device.id
+    assert hass.states.get("sensor.lp_villeveyrac_pressure").attributes["friendly_name"] == "Météo-France Pression (Filtered)"

@@ -124,18 +124,38 @@ def source_on_device(hass, original_name, name=None):
 @pytest.mark.parametrize(
     "original_name, name, friendly, expected",
     [
-        ("Pression atmosphérique", None, "Météo-France Pression atmosphérique", "Pression atmosphérique (Filtered)"),
-        ("Pression atmosphérique", "Pression", "Météo-France Pression", "Pression (Filtered)"),   # renamed by the user
-        (None, None, "Météo-France", "Météo-France (Filtered)"),                                   # the device's main entity
+        ("Pression atmosphérique", None, "Météo-France Pression atmosphérique", "Météo-France Pression atmosphérique (Filtered)"),
+        ("Pression atmosphérique", "Pression", "Météo-France Pression", "Météo-France Pression (Filtered)"),   # renamed by the user
+        (None, None, "Météo-France", "Météo-France (Filtered)"),                                               # the device's main entity
     ],
 )
-async def test_name_without_the_device_s(hass: HomeAssistant, clock, original_name, name, friendly, expected):
-    """The filtered entity is named after the source's own name, as Home Assistant keeps it in
-    its entity registry — not its friendly name, which has the device's name in front."""
+async def test_filtered_entity_on_its_source_s_device(hass: HomeAssistant, clock, original_name, name, friendly, expected):
+    """The filtered entity is linked to its source's device, as Home Assistant's own helpers
+    link theirs, and named within it: Home Assistant puts the device's name in front."""
     source_on_device(hass, original_name, name)
     hass.states.async_set(SRC, "1013", {**ATTRS, "friendly_name": friendly})
     await setup_lowpass(hass, sensors=[{"source": SRC, "tau": 60}])
+    reg = er.async_get(hass)
+    out = reg.async_get(OUT)
+    assert out.device_id == reg.async_get(SRC).device_id
+    assert out.has_entity_name is True
     assert hass.states.get(OUT).attributes["friendly_name"] == expected
+
+
+async def test_name_option_within_the_source_s_device(hass: HomeAssistant, clock):
+    """name: is the entity's own name within the device, as Home Assistant names any entity
+    of a device: the device's name in front."""
+    source_on_device(hass, "Pression atmosphérique")
+    hass.states.async_set(SRC, "1013", {**ATTRS, "friendly_name": "Météo-France Pression atmosphérique"})
+    await setup_lowpass(hass, sensors=[{"source": SRC, "tau": 60, "name": "Pression lissée"}])
+    assert hass.states.get("sensor.pression_lissee").attributes["friendly_name"] == "Météo-France Pression lissée"
+
+
+async def test_source_without_a_device_is_named_as_before(hass: HomeAssistant, clock):
+    hass.states.async_set(SRC, "10", ATTRS | {"friendly_name": "Src"})
+    await setup_lowpass(hass, sensors=[{"source": SRC, "tau": 60}])
+    assert er.async_get(hass).async_get(OUT).device_id is None
+    assert hass.states.get(OUT).attributes["friendly_name"] == "Src (Filtered)"
 
 
 async def test_name_follows_a_renamed_source(hass: HomeAssistant, clock):
@@ -144,7 +164,7 @@ async def test_name_follows_a_renamed_source(hass: HomeAssistant, clock):
     await setup_lowpass(hass, sensors=[{"source": SRC, "tau": 60}])
     er.async_get(hass).async_update_entity(SRC, name="Pression au sol")
     await feed(hass, clock, [(10, 1013.2)], {**ATTRS, "friendly_name": "Météo-France Pression au sol"})
-    assert hass.states.get(OUT).attributes["friendly_name"] == "Pression au sol (Filtered)"
+    assert hass.states.get(OUT).attributes["friendly_name"] == "Météo-France Pression au sol (Filtered)"
 
 
 def test_own_name_from_home_assistant_s_entity_name():
