@@ -17,6 +17,8 @@ from .config import (
     CfgMeta,
     parse_state,
     slugify_name,
+    entry_own_part,
+    name_in_device,
     source_display_name,
     source_own_name,
 )
@@ -166,6 +168,16 @@ class LowpassDtSensor(SensorEntity, RestoreEntity):
         self._use_name_mode = use_name
 
         # ------------------------------------------------------------
+        # DEVICE: the source's, as Home Assistant's own helpers (derivative…) link theirs —
+        # the filtered entity named within it, Home Assistant putting its name in front
+        # ------------------------------------------------------------
+        self._on_source_device = self._link_to_source_device()
+        if self._on_source_device:
+            self._attr_has_entity_name = True
+            if not use_name:
+                self._attr_name = self._name_in_device()
+
+        # ------------------------------------------------------------
         # ATTRIBUTES
         # ------------------------------------------------------------
 
@@ -174,6 +186,25 @@ class LowpassDtSensor(SensorEntity, RestoreEntity):
         self._attr_device_class = None
         self._attr_native_value = None
         self._attr_extra_state_attributes = {}
+
+    def _link_to_source_device(self) -> bool:
+        """Link the entity to its source's device, if it has one (an attribute's source: its
+        entity's). Home Assistant 2025.10 on: the entity's device_entry, the device left as
+        it is; before: a device_info linking to it."""
+        if er.async_get(self.hass).async_get(self.cfg.source) is None:
+            return False
+        try:
+            from homeassistant.helpers.device import async_entity_id_to_device
+        except ImportError:
+            from homeassistant.helpers.device import async_device_info_to_link_from_entity
+
+            self._attr_device_info = async_device_info_to_link_from_entity(self.hass, self.cfg.source)
+            return self._attr_device_info is not None
+        self.device_entry = async_entity_id_to_device(self.hass, self.cfg.source)
+        return self.device_entry is not None
+
+    def _name_in_device(self) -> str:
+        return name_in_device(entry_own_part(er.async_get(self.hass).async_get(self.cfg.source)), self.cfg)
 
     def write_output(self, value, attributes) -> None:
         """The value and attributes the publisher decided, written to Home Assistant."""
@@ -425,7 +456,10 @@ class LowpassDtSensor(SensorEntity, RestoreEntity):
                 base2 = (st2.attributes or {}).get("friendly_name")
                 if not base2 or base2.startswith("sensor."):
                     return
-                name = source_display_name(source_own_name(self.hass, self.cfg.source, base2), self.cfg)
+                if self._on_source_device:
+                    name = self._name_in_device()
+                else:
+                    name = source_display_name(source_own_name(self.hass, self.cfg.source, base2), self.cfg)
                 if name != self._attr_name:
                     self._attr_name = name
                     self.async_write_ha_state()

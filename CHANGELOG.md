@@ -6,6 +6,12 @@ This changelog starts at **v1.3.14** — earlier versions were not tracked, exce
 
 ---
 
+## v1.4.9
+
+### Changed — the filtered entity on its source's device
+
+- **Put on the device of its source**, as Home Assistant's own helpers do (derivative, integration, utility_meter, statistics): it shows on that device's page, in its area, and Home Assistant puts the device's name in front of its own — *Météo-France Pression atmosphérique (Filtered)*, *Sun Solar elevation (Filtered)*. Two filtered entities named alike on two devices are no longer the same name. An attribute's source: its entity's device. The device's main entity: *Météo-France (Filtered)*. A `name:` is the entity's own name within the device. A source without a device: unchanged. The `entity_id` and the `source` attribute do not change.
+
 ## v1.4.8
 
 ### Fixed — the `source` attribute of a filtered attribute
