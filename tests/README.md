@@ -11,17 +11,20 @@ venv/bin/pytest
 `requirements_test.txt` pins Home Assistant 2026.10, which needs Python 3.14. With Python
 3.13: `pytest-homeassistant-custom-component` 0.13.205 (Home Assistant 2025.1), 0.13.254
 (2025.6), 0.13.289 (2025.10) or 0.13.316 (2026.2), with `pycares<5` for the 2025 versions.
-The CI runs the suite on all five; the two "Recreate entity IDs" tests are skipped on the
-2025 versions, which do not have it.
+The CI runs the suite on all five; the three "Recreate entity IDs" tests are skipped on the
+2025 versions, which do not have it, and the comparison with Home Assistant's circular mean
+(`test_core.py`) on 2025.1.
 
 | File | What it covers |
 |---|---|
 | `test_config.py` | YAML options: defaults, validation, `circular` values |
+| `test_defaults.py` | the options given under `lowpass_dt:`, for every entry |
 | `test_core.py` | Filter math: ZOH, circular mean, deadband |
 | `test_parsing.py` | Source state parsing, output decimals |
 | `test_entity.py` | The entity in Home Assistant: publishing, silence, marker, circular, total_increasing, restore |
 | `test_patterns.py` | `patterns`: startup scan, dynamic creation, cleanup, recursion guard, reload |
 | `test_entity_id.py` | entity_id never derived from the friendly name, on every asynchronous path |
+| `test_device.py` | the link to the source's device and the name within it, on every asynchronous path; no creation loop |
 | `test_attributes.py` | an attribute or a sub-attribute as the source: value, unit, device and state class, angles (one test skipped on Home Assistant versions without the `wind_direction` device class) |
 | `test_behavior.py` | the filter as a whole, in the normal regime (tau at least 10 source periods: first order, few writes, a natural curve redrawn by straight lines or splines) and when the source slows down beyond tau (a sound output); `-s` prints the measures |
 

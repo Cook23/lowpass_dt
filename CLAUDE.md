@@ -111,7 +111,7 @@ Rule set by the user: each session manages its own repository's code. A session 
 modifies the other repository's code. A code change needed on the other side is passed to
 that session (or to the user), not made from here.
 
-Card files: in 1.1 (branch `v1.1-legacy`) both functions below are in `src/history-explorer-card.js`;
+Card files: in 1.1 (branch `v1.1-legacy`) the functions of rules 1 and 2 are in `src/history-explorer-card.js`;
 in 1.2 (branch `v1.2-dev`) they are in `src/card-datasets.js`.
 
 The card's session cannot send messages to this one (its `send_message` tool is missing).
@@ -122,7 +122,7 @@ Explorer"), or the user pastes them here.
 
 | here | card |
 |---|---|
-| `config.py` (parsing), `sensor.py` `_resolve_auto_circular` (auto-detection) | `_circularPeriod` |
+| `config.py` (parsing), `sensor.py` `_resolve_auto_circular` (auto-detection) | 1.1: `_circularPeriod`; 1.2: `history-options.js` `OPTION_VALUES.circular` (parsing), `card-datasets.js` `circularPeriodOf` (auto-detection) |
 
 - absent / `null` / `none` (trimmed, any case): automatic — state class `measurement_angle`,
   or a unit of exactly `°` (not `°C`/`°F`), gives a period of 360; a unit of `°` not when the
@@ -172,7 +172,7 @@ Review of the silence detection (October 2026), decided by the user:
 
 | here | card (1.2 only) |
 |---|---|
-| `attributes.py` `attribute_value`, `_attribute_unit`, `is_circular_attribute`; `sensor.py` `_resolve_auto_circular` | `src/history-series.js` `attributeValue`, `_seriesValue`, `attributeUnitOf`, `isDirectionAttribute`; `src/card-datasets.js` `_circularPeriod` |
+| `attributes.py` `attribute_value`, `_attribute_unit`, `is_circular_attribute`; `sensor.py` `_resolve_auto_circular` | `src/history-series.js` `attributeValue`, `_seriesValue`, `attributeUnitOf`, `isDirectionAttribute`; `src/card-datasets.js` `circularPeriodOf` |
 
 Common rule: the unit is the one the value gives (`12.5 °C`, comma decimal accepted), else
 the weather table (`*_unit` attributes; `wind_bearing` in `°`, which Home Assistant gives
