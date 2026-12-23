@@ -13,9 +13,9 @@
 
 ---
 
-## ❗ Why This Exists
+## 🎯 Why This Exists
 
-Home Assistant's low-pass filter cannot work: such a filter needs values at a regular pace, while Home Assistant's sensors send theirs whenever they want, and sometimes nothing for hours. Lowpass DT takes into account the time that really passes, silences included: it smooths your measurements correctly, and records only what is significant.
+Home Assistant's low-pass filter assumes regular sampling. Real sensors publish whenever they want, and sometimes go silent, so it cannot work. Typically, a power drops to 0 and its sensor goes silent: the filter's output stays stuck well above 0, at a value that has nothing to do with the measurement. Lowpass DT is made for these sensors: its output reaches the real value, even during a silence. And it doesn't flood the Recorder: **it keeps only what is significant in your measurements and discards the rest.**
 
 ---
 
