@@ -627,13 +627,28 @@ async def test_sources_of_two_domains_with_a_name(hass: HomeAssistant, caplog):
 
 
 @pytest.mark.parametrize("match", ["input_number.*", "*"])
-async def test_pattern_without_attribute_filters_sensors_only(hass: HomeAssistant, match):
-    """At the start and at a change alike."""
+async def test_pattern_on_another_domain_than_sensor(hass: HomeAssistant, match):
+    """Filtered from the start, still after restarts with no change of the source, and for a
+    source appearing later; a source that is no number never."""
     hass.states.async_set("input_number.x", "20", {})
-    hass.states.async_set("sensor.a", "20", ATTRS)
+    hass.states.async_set("input_number.text", "off", {})
+    hass.states.async_set("light.lamp", "on", {})
     await setup_lowpass(hass, patterns=[{"match": match}])
-    expected = ["sensor.lp_a"] if match == "*" else []
-    assert lowpass_ids(hass) == expected
-    hass.states.async_set("input_number.x", "21", {})
+    assert lowpass_ids(hass) == ["sensor.lp_x"]
+    for run in ("run 2", "run 3"):
+        await restart(hass, run)
+        assert lowpass_ids(hass) == ["sensor.lp_x"]
+        assert hass.states.get("sensor.lp_x").state == "20.0"
+    hass.states.async_set("input_number.y", "5", {})
     await hass.async_block_till_done()
-    assert lowpass_ids(hass) == expected
+    assert lowpass_ids(hass) == ["sensor.lp_x", "sensor.lp_y"]
+
+
+async def test_broad_pattern_takes_the_sensors_first(hass: HomeAssistant, monkeypatch):
+    """Within the limit of a pattern, and when two sources give the same filtered entity."""
+    monkeypatch.setattr("custom_components.lowpass_dt.loader.MAX_PATTERN_ENTITIES", 2)
+    for eid in ("input_number.a", "input_number.b", "number.c", "sensor.a", "sensor.z"):
+        hass.states.async_set(eid, "20", {})
+    await setup_lowpass(hass, patterns=[{"match": "*"}])
+    assert lowpass_ids(hass) == ["sensor.lp_a", "sensor.lp_z"]
+    assert hass.states.get("sensor.lp_a").attributes["source"] == "sensor.a"

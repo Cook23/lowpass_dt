@@ -268,18 +268,15 @@ async def async_setup_entry_loader(
 
             attribute = _pattern_attribute(p)
 
-            # Sources: registered sensors, and sensors with a state but no registry entry
-            # (YAML sensors without unique_id), which the dynamic path below filters too.
-            # For an attribute: entities of every domain (a weather, a climate).
+            # Sources: the entities of every domain, registered, or with a state but no
+            # registry entry (a YAML sensor without unique_id), as the dynamic path below.
+            # The sensors first for a state: they are the ones kept within the limit, or when
+            # two sources give the same filtered entity (sensor.x, input_number.x).
             reg = er.async_get(hass)
-            if attribute:
-                sources = {e.entity_id for e in reg.entities.values()}
-                sources.update(hass.states.async_entity_ids())
-            else:
-                sources = {e.entity_id for e in reg.entities.values() if e.domain == "sensor"}
-                sources.update(hass.states.async_entity_ids("sensor"))
+            sources = {e.entity_id for e in reg.entities.values()}
+            sources.update(hass.states.async_entity_ids())
 
-            for eid in sorted(sources):
+            for eid in sorted(sources, key=lambda e: (not attribute and not e.startswith("sensor."), e)):
 
                 key = cfg_key(eid, attribute)
                 if key in explicit_keys or key in keep_cfgs:
@@ -424,10 +421,7 @@ async def async_setup_entry_loader(
             if _is_own(new_eid):
                 return
 
-            # (as the startup scan: sensors, or for an attribute, entities of every domain)
             attribute = _pattern_attribute(p)
-            if not attribute and not new_eid.startswith("sensor."):
-                continue
             key = cfg_key(new_eid, attribute)
             if key in seen_keys:
                 continue

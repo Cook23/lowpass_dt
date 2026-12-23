@@ -366,7 +366,7 @@ A deviation smaller than the deadband `D` is still written if it lasts: the long
 | Parameter | Type | Unit | Default | Description |
 |-----------|------|------|---------|-------------|
 | `source` | string | — | required | Entity to filter, of any domain (or one of its attributes: `climate.salon.current_temperature`) |
-| `match` | string | — | required | Match string for the source sensors' entity_id, with wildcards (`sensor.temperature_*`; pattern mode). Entities of other domains only with `attribute` |
+| `match` | string | — | required | Match string for the sources' entity_id, of any domain, with wildcards (`sensor.temperature_*`, `input_number.*`; pattern mode) |
 | `unit` | string | — | the source's | Unit of the filtered entity, instead of the source's or the one derived for an attribute |
 | `device_class` | string | — | the source's | Device class of the filtered entity (one of Home Assistant's, or `none`), instead of the source's or the one derived |
 | `state_class` | string | — | the source's | State class of the filtered entity (`measurement`, `total`…, or `none`), instead of the source's or the one derived |
