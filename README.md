@@ -1,15 +1,13 @@
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg?style=for-the-badge)](https://github.com/hacs/integration)
 [![GitHub release](https://img.shields.io/github/v/release/Cook23/lowpass_dt?style=for-the-badge)](https://github.com/Cook23/lowpass_dt/releases)
 [![GitHub stars](https://img.shields.io/github/stars/Cook23/lowpass_dt?style=for-the-badge)](https://github.com/Cook23/lowpass_dt/stargazers)
-![Experimental](https://img.shields.io/badge/status-experimental-yellow?style=for-the-badge)
 ![Math Driven](https://img.shields.io/badge/design-math%20driven-black?style=for-the-badge)
 
 <a href="https://buymeacoffee.com/thierry_couquillou" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="50"></a>
 
 # Lowpass DT – Deterministic Time-Aware Filter for Home Assistant
 
-> ⚠️ **Experimental – used in real life by a few beta testers**, and checked by an automated test suite against a real Home Assistant.
-> Works well in our environments. May break yours. Back up Home Assistant before installing.
+> ⚠️ **Back up Home Assistant before installing.** An integration that creates entities by pattern could, if something went wrong, create them endlessly and fill your installation. Safeguards and automated tests against a real Home Assistant prevent it, and the risk is low, but a backup is a wise precaution.
 
 *Developed with Claude Code, which modifies, reviews and tests the integration, and runs its automated tests against a real Home Assistant core.*
 
@@ -31,11 +29,11 @@ See [CHANGELOG.md](https://github.com/Cook23/lowpass_dt/blob/v1.4-dev/CHANGELOG.
 - [Version highlights](#-version-highlights)
 - [Objective](#-objective)
 - [Why This Exists](#-why-this-exists)
-- [What Makes It Different](#-what-makes-it-different)
 - [Install](#-install)
 - [Configuration](#-configuration)
 - [Fine-Tuning](#-fine-tuning)
 - [Parameters](#-parameters)
+- [What Makes It Different](#-what-makes-it-different)
 - [Architecture](#-architecture)
 - [Performance](#-performance)
 - [Known Limitations](#-known-limitations)
@@ -82,82 +80,6 @@ However:
 Home Assistant's own built-in low-pass filter, for instance, has nothing left to react to once its source goes silent — no new events means no further computation, so its output simply stays wherever it was when the source stopped, however far that is from reality (a heater that was ramping up when its power sensor died, for example, stays frozen mid-ramp).
 
 This component does.
-
----
-
-## 🧠 What Makes It Different
-
-### ✔ Time-aware integration (Δt-based, zero-order hold)
-
-Handles irregular update intervals correctly:
-
-```
-dt[n]    = t[n] - t[n-1]
-alpha[n] = 1 - exp(-dt[n] / tau)
-y[n]     = y[n-1] + alpha[n] * (x[n-1] - y[n-1])
-```
-
-The filter time constant `tau` is always expressed in real seconds, regardless of how often the source updates. A sensor publishing every 5 seconds and one publishing every 5 minutes will both be filtered with the same physical time constant if `tau` is identical. With `alpha = 1 - exp(-dt / tau)` — the exact solution of a first-order low-pass whose input is held over `dt` — the result does not depend on how the time is split: one step of 5 minutes or sixty steps of 5 seconds give the same output.
-
-The integration uses a **zero-order hold (ZOH)** formulation: `dt[n]` — the time that has just elapsed — is applied to `x[n-1]`, the value that was actually in effect during that interval, not to the newly arrived `x[n]`. The new sample only becomes "the value in effect" for the *next* interval. This matters for sparse or impulsive signals: a short-lived spike arriving after a long silence is not mistakenly weighted as if it had lasted the whole preceding interval. Between two samples, the output follows its known course toward the value in effect, and is published whenever it moves by the deadband: on a slow source (weather updated every 10 minutes), a new value moves the output at once instead of one sample later.
-
-- No sample-rate dependency.
-- No overshoot. No instability.
-- Acts as a true first-order low-pass filter.
-- Correct behavior after long gaps — no artificial jump on resume.
-- Correct time attribution for irregularly sampled, impulsive signals.
-
----
-
-### ✔ Silence detection
-
-When a sensor stops publishing for longer than:
-
-```
-dt_silence = min(mean(dt) + 3σ + 0.1 s, tau)      (never less than 1 s)
-```
-
-The silence threshold is learned automatically from the source's observed update rate, and capped at `tau`: once `tau` has elapsed with no new value, the last value is treated as still in effect and the output is driven all the way to it. This is a *timing* estimate (how long between updates), completely independent from the adaptive deadband (which estimates the variability of the *value*). Disabling the deadband with `deadband: 0` has no effect on silence detection, and vice versa. When silence is detected:
-
-- Synthetic updates are injected at the source's mean interval (at most `tau`, never less than 1 s).
-- The filter converges smoothly toward the last known real value.
-- The final published output equals the last real value received before silence, or what [`silence`](#-parameters) sets.
-- When the source resumes, an end-of-silence marker closes the flat plateau, so that a graph drawn from the stored points shows it flat rather than as a diagonal: the plateau's value, nudged by 10^-(decimals+1) toward the new value (never outside the source's range). It is published when the output had reached the last value and the new value departs from it by at least the deadband — not on `total` / `total_increasing` sources, nor once `silence: unknown` has replaced the plateau.
-
-What counts as a sample, and so ends a silence: for a source's state, every change Home Assistant reports — a new value, but also the same value with another attribute changed, or a sensor that reports each measure even when equal (`force_update`); for an [attribute](#filtering-an-attribute), only a new value of that attribute. A source repeating the same state with nothing else changed is not seen, and is silent.
-
-No frozen fake values. No interpolation artifacts.
-
-Unlike Home Assistant's built-in low-pass filter, which simply has nothing left to do once its source stops emitting events, lowpass_dt keeps working during silence: it actively drives the output toward the source's last known value instead of leaving it wherever it happened to be.
-
-If a source publishes about every second with a short `tau`, an ordinary delay may be taken for a silence. It does no harm: the filter only starts driving the output to the last value, and no wrong value is published.
-
----
-
-### ✔ Adaptive deadband
-
-Optional adaptive deadband:
-
-```
-deadband = k × sigma(filtered_signal)
-```
-
-The deadband threshold is estimated from the signal's own variability over time, without any manual configuration. σ is measured on the filtered output over `deadband_tau_sigma` (100 × `tau` by default), a period that covers the system's significant events: what the system does all the time is written now and then, what changes its state is written at once.
-
-- Self-tuning — adapts to the amplitude of the system's own variations automatically.
-- Divides the writes by 10 or more, while keeping the changes of state.
-- Falls back to a fixed deadband if `deadband` is explicitly set.
-- Integral correction ensures slow drifts are still captured even below the threshold.
-- Never below 0.001 in the source's unit: for a source whose variations stay under that (2·10⁻⁴ ± 10⁻⁵), set `deadband` and `round` by hand, or use a smaller unit.
-
----
-
-### ✔ Recorder-friendly
-
-- Suppresses insignificant updates — recorder writes divided by ~10 on typical sensors.
-- Keeps long-term statistics meaningful.
-- Designed for chatty sensors (power, temperature…) as well as slow ones (weather).
-- Pattern mode allows a single config line to cover dozens of sensors.
 
 ---
 
@@ -482,6 +404,82 @@ lowpass_dt:
 
 ---
 
+## 🧠 What Makes It Different
+
+### ✔ Time-aware integration (Δt-based, zero-order hold)
+
+Handles irregular update intervals correctly:
+
+```
+dt[n]    = t[n] - t[n-1]
+alpha[n] = 1 - exp(-dt[n] / tau)
+y[n]     = y[n-1] + alpha[n] * (x[n-1] - y[n-1])
+```
+
+The filter time constant `tau` is always expressed in real seconds, regardless of how often the source updates. A sensor publishing every 5 seconds and one publishing every 5 minutes will both be filtered with the same physical time constant if `tau` is identical. With `alpha = 1 - exp(-dt / tau)` — the exact solution of a first-order low-pass whose input is held over `dt` — the result does not depend on how the time is split: one step of 5 minutes or sixty steps of 5 seconds give the same output.
+
+The integration uses a **zero-order hold (ZOH)** formulation: `dt[n]` — the time that has just elapsed — is applied to `x[n-1]`, the value that was actually in effect during that interval, not to the newly arrived `x[n]`. The new sample only becomes "the value in effect" for the *next* interval. This matters for sparse or impulsive signals: a short-lived spike arriving after a long silence is not mistakenly weighted as if it had lasted the whole preceding interval. Between two samples, the output follows its known course toward the value in effect, and is published whenever it moves by the deadband: on a slow source (weather updated every 10 minutes), a new value moves the output at once instead of one sample later.
+
+- No sample-rate dependency.
+- No overshoot. No instability.
+- Acts as a true first-order low-pass filter.
+- Correct behavior after long gaps — no artificial jump on resume.
+- Correct time attribution for irregularly sampled, impulsive signals.
+
+---
+
+### ✔ Silence detection
+
+When a sensor stops publishing for longer than:
+
+```
+dt_silence = min(mean(dt) + 3σ + 0.1 s, tau)      (never less than 1 s)
+```
+
+The silence threshold is learned automatically from the source's observed update rate, and capped at `tau`: once `tau` has elapsed with no new value, the last value is treated as still in effect and the output is driven all the way to it. This is a *timing* estimate (how long between updates), completely independent from the adaptive deadband (which estimates the variability of the *value*). Disabling the deadband with `deadband: 0` has no effect on silence detection, and vice versa. When silence is detected:
+
+- Synthetic updates are injected at the source's mean interval (at most `tau`, never less than 1 s).
+- The filter converges smoothly toward the last known real value.
+- The final published output equals the last real value received before silence, or what [`silence`](#-parameters) sets.
+- When the source resumes, an end-of-silence marker closes the flat plateau, so that a graph drawn from the stored points shows it flat rather than as a diagonal: the plateau's value, nudged by 10^-(decimals+1) toward the new value (never outside the source's range). It is published when the output had reached the last value and the new value departs from it by at least the deadband — not on `total` / `total_increasing` sources, nor once `silence: unknown` has replaced the plateau.
+
+What counts as a sample, and so ends a silence: for a source's state, every change Home Assistant reports — a new value, but also the same value with another attribute changed, or a sensor that reports each measure even when equal (`force_update`); for an [attribute](#filtering-an-attribute), only a new value of that attribute. A source repeating the same state with nothing else changed is not seen, and is silent.
+
+No frozen fake values. No interpolation artifacts.
+
+Unlike Home Assistant's built-in low-pass filter, which simply has nothing left to do once its source stops emitting events, lowpass_dt keeps working during silence: it actively drives the output toward the source's last known value instead of leaving it wherever it happened to be.
+
+If a source publishes about every second with a short `tau`, an ordinary delay may be taken for a silence. It does no harm: the filter only starts driving the output to the last value, and no wrong value is published.
+
+---
+
+### ✔ Adaptive deadband
+
+Optional adaptive deadband:
+
+```
+deadband = k × sigma(filtered_signal)
+```
+
+The deadband threshold is estimated from the signal's own variability over time, without any manual configuration. σ is measured on the filtered output over `deadband_tau_sigma` (100 × `tau` by default), a period that covers the system's significant events: what the system does all the time is written now and then, what changes its state is written at once.
+
+- Self-tuning — adapts to the amplitude of the system's own variations automatically.
+- Divides the writes by 10 or more, while keeping the changes of state.
+- Falls back to a fixed deadband if `deadband` is explicitly set.
+- Integral correction ensures slow drifts are still captured even below the threshold.
+- Never below 0.001 in the source's unit: for a source whose variations stay under that (2·10⁻⁴ ± 10⁻⁵), set `deadband` and `round` by hand, or use a smaller unit.
+
+---
+
+### ✔ Recorder-friendly
+
+- Suppresses insignificant updates — recorder writes divided by ~10 on typical sensors.
+- Keeps long-term statistics meaningful.
+- Designed for chatty sensors (power, temperature…) as well as slow ones (weather).
+- Pattern mode allows a single config line to cover dozens of sensors.
+
+---
+
 ## 🏗 Architecture
 
 - **LowpassCore** → Pure math engine (Δt-aware, zero-order hold, adaptive sigma, deadband)
@@ -506,7 +504,6 @@ Event-driven, no polling. How the code is organized, and where a change goes: [A
 
 - No ConfigFlow UI yet
 - Not reviewed for HA Core inclusion
-- Experimental default tuning
 - After a large step, the adaptive deadband is wider for a while — see [Large steps](#large-steps)
 - A source publishing about every second with a short `tau` can be taken for silent — see [Silence detection](#-silence-detection). No option turns this detection off
 - Other edge cases may exist
