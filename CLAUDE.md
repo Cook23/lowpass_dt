@@ -46,7 +46,8 @@ Tests: see `tests/README.md`.
 - Decided by the user (November 2026, review of 1.4.3), not to be raised again:
   - Two `sensors:` entries on the same source: two filters when their `name`s differ;
     otherwise a warning, the first kept. Two entries giving the same entity from different
-    sources (`sensor.x`, `input_number.x`): a `unique_id` is required, else a warning.
+    sources (`sensor.x`, `input_number.x`): a `name` of its own or a `unique_id` is required,
+    else a warning.
   - `silence: zero` means the device is off: the filter holds 0 and rises from 0 at the
     resume. On a counter (`total`, `total_increasing`) `zero` shows unknown, never 0
     (documented as is).
