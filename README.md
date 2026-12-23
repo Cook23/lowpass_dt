@@ -7,7 +7,7 @@
 
 # Lowpass DT – Deterministic Time-Aware Filter for Home Assistant
 
-> ⚠️ **Back up Home Assistant before installing.** An integration that creates entities by pattern could, if something went wrong, create them endlessly and fill your installation. Safeguards and automated tests against a real Home Assistant prevent it, and the risk is low, but a backup is a wise precaution.
+> ⚠️ **Back up Home Assistant before installing.**
 
 *Developed with Claude Code, which modifies, reviews and tests the integration, and runs its automated tests against a real Home Assistant core.*
 
