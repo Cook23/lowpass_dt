@@ -164,6 +164,27 @@ def _class_override(item: dict, key: str, enum, source: str, warn=_LOGGER.warnin
 
 
 # ------------------------------------------------------------
+# max_rate_dt and min_rate_dt, checked together
+# ------------------------------------------------------------
+def parse_rates(item: dict, source: str, warn, warn_conflict) -> tuple[float, float]:
+    max_rate_dt = _number(item, CONF_MAX_RATE_DT, 10.0, warn, positive=False)
+    min_rate_dt = _number(item, CONF_MIN_RATE_DT, 3600.0, warn, positive=False)
+
+    # Only one of the two given, at odds with the other's default: the other follows it
+    # (min_rate_dt: 2 alone asks for a write every 2 s at least, not for the defaults)
+    if max_rate_dt >= min_rate_dt:
+        if CONF_MAX_RATE_DT not in item and CONF_MIN_RATE_DT in item:
+            max_rate_dt = min_rate_dt / 2
+        elif CONF_MIN_RATE_DT not in item and CONF_MAX_RATE_DT in item:
+            min_rate_dt = max_rate_dt * 2
+
+    if max_rate_dt >= min_rate_dt:
+        warn_conflict("Invalid max_rate_dt=%r >= min_rate_dt=%r for %r, publish interval must satisfy max_rate_dt < min_rate_dt, using defaults 10.0 and 3600.0", item.get(CONF_MAX_RATE_DT), item.get(CONF_MIN_RATE_DT), source)
+        return 10.0, 3600.0
+    return max_rate_dt, min_rate_dt
+
+
+# ------------------------------------------------------------
 # Build LowpassCfg from raw config entry
 # ------------------------------------------------------------
 def build_cfg(item: dict, *, source: str, allow_unique_id: bool = False, quiet: bool = False) -> LowpassCfg:
@@ -220,21 +241,7 @@ def build_cfg(item: dict, *, source: str, allow_unique_id: bool = False, quiet: 
         else:
             rounding = int(value)
 
-    max_rate_dt = _number(item, CONF_MAX_RATE_DT, 10.0, warn, positive=False)
-    min_rate_dt = _number(item, CONF_MIN_RATE_DT, 3600.0, warn, positive=False)
-
-    # Only one of the two given, at odds with the other's default: the other follows it
-    # (min_rate_dt: 2 alone asks for a write every 2 s at least, not for the defaults)
-    if max_rate_dt >= min_rate_dt:
-        if CONF_MAX_RATE_DT not in item and CONF_MIN_RATE_DT in item:
-            max_rate_dt = min_rate_dt / 2
-        elif CONF_MIN_RATE_DT not in item and CONF_MAX_RATE_DT in item:
-            min_rate_dt = max_rate_dt * 2
-
-    if max_rate_dt >= min_rate_dt:
-        warn("Invalid max_rate_dt=%r >= min_rate_dt=%r, publish interval must satisfy max_rate_dt < min_rate_dt, using defaults 10.0 and 3600.0", item.get(CONF_MAX_RATE_DT), item.get(CONF_MIN_RATE_DT))
-        max_rate_dt = 10.0
-        min_rate_dt = 3600.0
+    max_rate_dt, min_rate_dt = parse_rates(item, source, warn, warn)
 
     # prefix
     prefix = item.get(CONF_PREFIX, "lp_")

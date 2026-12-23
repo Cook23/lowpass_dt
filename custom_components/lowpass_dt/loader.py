@@ -21,6 +21,8 @@ from .const import (
     CONF_PREFIX,
     CONF_SUFFIX,
     CONF_UNIQUE_ID,
+    CONF_MAX_RATE_DT,
+    CONF_MIN_RATE_DT,
     DOMAIN,
     ABSENT_SINCE_RUN,
 )
@@ -32,6 +34,7 @@ from .config import (
     build_cfg,
     cfg_key,
     make_meta,
+    parse_rates,
     parse_state,
     slugify_name,
 )
@@ -60,6 +63,14 @@ def _with_defaults(item: dict, defaults: dict) -> dict:
     if item.get(CONF_NAME):
         defaults = {k: v for k, v in defaults.items() if k not in (CONF_PREFIX, CONF_SUFFIX)}
     return {**defaults, **item}
+
+
+def _check_rates(item: dict, defaults: dict, source: str) -> None:
+    """One of max_rate_dt and min_rate_dt in the entry, the other under lowpass_dt:. Each was
+    checked on its own: report the two at odds."""
+    for own, other in ((CONF_MAX_RATE_DT, CONF_MIN_RATE_DT), (CONF_MIN_RATE_DT, CONF_MAX_RATE_DT)):
+        if own in item and other not in item and other in defaults:
+            parse_rates({**defaults, **item}, source, _LOGGER.debug, _LOGGER.warning)
 
 
 def _warn_unknown_keys(where: str, item, allowed: set[str]) -> None:
@@ -150,6 +161,7 @@ async def async_setup_entry_loader(
         pat = _validate_pattern_item(p)
         if pat:
             build_cfg(p, source=pat, allow_unique_id=False)
+            _check_rates(p, defaults, pat)
             patterns.append((_with_defaults(p, defaults), pat))
 
     # ------------------------------------------------------------
@@ -193,6 +205,7 @@ async def async_setup_entry_loader(
             allow_unique_id=True,
         )
         if defaults:
+            _check_rates(item, defaults, source)
             cfg = build_cfg(_with_defaults(item, defaults), source=source, allow_unique_id=True, quiet=True)
         meta = make_meta(hass, cfg)
         names = explicit_names.setdefault(cfg.key, set())

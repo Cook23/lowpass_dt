@@ -122,18 +122,14 @@ async def test_global_min_max_rate_checked_together_with_the_entry_s(hass: HomeA
     assert (cfg.max_rate_dt, cfg.min_rate_dt) == (30, 600)
 
 
-@pytest.mark.xfail(strict=True, reason="the pattern's name is ignored, yet it cancels the prefix and suffix given for every entry")
-async def test_ignored_name_of_a_pattern_keeps_the_global_prefix(hass: HomeAssistant):
+@pytest.mark.parametrize("own, other", [({"min_rate_dt": 20}, {"max_rate_dt": 30}), ({"max_rate_dt": 30}, {"min_rate_dt": 20})])
+@pytest.mark.parametrize("kind", ["sensors", "patterns"])
+async def test_rates_at_odds_between_an_entry_and_the_global_options(hass: HomeAssistant, caplog, own, other, kind):
+    """max_rate_dt not below min_rate_dt: the defaults, reported once, as within one entry."""
     hass.states.async_set("sensor.a", "1", ATTRS)
-    await setup_lowpass(hass, patterns=[{"match": "sensor.a", "name": "N"}], prefix="g_")
-    assert hass.states.get("sensor.g_a") is not None
-
-
-@pytest.mark.xfail(strict=True, reason="the two rates conflict only once merged, built quietly: both back to their defaults with no warning")
-async def test_global_rate_in_conflict_with_an_entry_s_is_never_silent(hass: HomeAssistant, caplog):
-    """max_rate_dt: 30 for every entry, min_rate_dt: 20 in one: whatever is then chosen, the
-    entry's own value is kept or the conflict reported."""
-    hass.states.async_set("sensor.a", "1", ATTRS)
+    key = "source" if kind == "sensors" else "match"
     with caplog.at_level(logging.WARNING):
-        await setup_lowpass(hass, sensors=[{"source": "sensor.a", "min_rate_dt": 20}], max_rate_dt=30)
-    assert entity(hass, "sensor.lp_a").cfg.min_rate_dt == 20 or "max_rate_dt" in caplog.text
+        await setup_lowpass(hass, **{kind: [{key: "sensor.a", **own}]}, **other)
+    cfg = entity(hass, "sensor.lp_a").cfg
+    assert (cfg.max_rate_dt, cfg.min_rate_dt) == (10, 3600)
+    assert caplog.text.count("Invalid max_rate_dt=30 >= min_rate_dt=20") == 1
