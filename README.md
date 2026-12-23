@@ -27,30 +27,26 @@ It is designed to:
   - Publish whenever they want
   - Stop publishing without warning
   - Resume at random intervals
-- Work in batch mode without per-sensor tuning
-- Automatically compute statistical parameters
-- Preserve signal integrity
+- Cover dozens of sensors in one line, without tuning each one
+- Learn by itself how each sensor behaves
+- Keep the real variations of the measurement
 - Avoid false frozen values during silence
 
 ---
 
 ## ❗ Why This Exists
 
-Home Assistant already provides filters.
+Home Assistant already provides filters, a low-pass filter among them: it smooths a measurement to remove its noise.
 
 However:
 
-- A low-pass filter assumes regular sampling, and so does Home Assistant's.
-- Home Assistant's sensors are not regular: they publish whenever they want, with outright silences.
-- So its low-pass filter cannot work, by its very concept: it counts readings, not time.
-- During long silences, its output simply freezes.
-- Frozen values are mathematically incorrect.
-- Frozen values pollute the Recorder with incorrect states.
-- No built-in filter properly handles irregular sampling + silence + adaptive deadband.
+- A low-pass filter assumes regular sampling: one value every second, for example. Home Assistant's does too.
+- A Home Assistant sensor is not regular: it sends a value when something changes, whenever it wants, and sometimes nothing for hours.
+- So Home Assistant's low-pass filter cannot work, by its very concept: it counts the values it receives, not the time that passes. The same measurement is smoothed a lot or hardly at all, depending on how often the sensor sends.
+- During a silence, it receives nothing, so it computes nothing: its output freezes wherever it was. If a heater was warming up when its power sensor stopped, the filtered power stays stuck halfway.
+- These frozen values are wrong, and they are recorded.
 
-Home Assistant's own built-in low-pass filter, for instance, has nothing left to react to once its source goes silent — no new events means no further computation, so its output simply stays wherever it was when the source stopped, however far that is from reality (a heater that was ramping up when its power sensor died, for example, stays frozen mid-ramp).
-
-This component does: it is a best attempt to compute what an honest low-pass filter would give on regular sampling.
+This component does its best to give the result an honest low-pass filter would give if your sensors were read at a regular pace.
 
 ---
 
@@ -110,23 +106,30 @@ Add this repository as a **custom repository** in HACS: `https://github.com/Cook
 
 ## ⚙ Configuration
 
-### Explicit Configuration Example
+### One sensor
 
 ```yaml
 lowpass_dt:
   sensors:
-    - source: sensor.temperature_raw
-      tau: 120
-      prefix: lp_
-      suffix: "(Filtered)"
-      deadband_k_sigma: 2.0
-      min_rate_dt: 3600
-      max_rate_dt: 10
+    - source: sensor.temperature
 ```
 
-Only `source` is required: the defaults are generally sufficient. A typo in an option's name or an invalid value is reported as a warning in the log, and the option takes its default.
+This creates `sensor.lp_temperature`, the filtered temperature. Restart Home Assistant after each change of the configuration.
 
-One source can have several filters, each with a `name` of its own:
+Only `source` is required. The option you are most likely to set is `tau`, how strongly the measurement is smoothed, in seconds (60 by default) — see [Fine-Tuning](#-fine-tuning):
+
+```yaml
+lowpass_dt:
+  sensors:
+    - source: sensor.temperature
+      tau: 600
+```
+
+A typo in an option's name or an invalid value is reported as a warning in the log, and the option takes its default.
+
+### Several filters on one sensor
+
+Give each one a `name`:
 
 ```yaml
 lowpass_dt:
@@ -146,7 +149,7 @@ When two entries would give the same filtered entity, only the first is created,
 
 ---
 
-### Batch Configuration Example
+### Many sensors at once
 
 ```yaml
 lowpass_dt:
@@ -154,11 +157,11 @@ lowpass_dt:
     - match: "sensor.temperature_*"
 ```
 
-Every matching entity with a numeric value gets its filtered entity, and each filter adapts to its source by itself. See [Patterns](#patterns) for the details.
+Every entity that matches and whose value is a number gets its filtered entity, and each filter adapts to its source by itself. See [Patterns](#patterns) for the details.
 
 ### Options for every entry
 
-An option given directly under `lowpass_dt:` applies to every entry, of `sensors:` and of `patterns:`, that does not give its own:
+An option given directly under `lowpass_dt:` applies to all the entries, of `sensors:` and of `patterns:`. An entry that gives its own keeps it:
 
 ```yaml
 lowpass_dt:
@@ -172,7 +175,7 @@ lowpass_dt:
     - match: "sensor.humidity_*"
 ```
 
-All the options of an entry can be given there, except the ones that name one entity or one source (`source`, `match`, `attribute`, `name`, `unique_id`). An entry with a `name` takes no `prefix` nor `suffix` from there.
+This works for every option except those that belong to a single entry: `source`, `match`, `attribute`, `name` and `unique_id`. An entry with a `name` does not take the common `prefix` and `suffix`.
 
 ---
 
@@ -187,13 +190,13 @@ lowpass_dt:
     - source: sensor.box
       attribute: level
       unit: "%"                     # when nothing gives it
-      device_class: moisture        # instead of the one derived
+      device_class: moisture        # to choose it yourself
   patterns:
     - match: "climate.*"
       attribute: current_temperature
 ```
 
-With `attribute`, the filter reads that attribute of the source instead of its state. The source can be of any domain (`weather`, `climate`, `sun`, `light`…), and the result is an ordinary sensor. You can filter several attributes of one source, and its state as well.
+Many useful measurements are not the state of an entity but one of its attributes: the temperature of a thermostat, the wind speed of a weather entity. With `attribute`, the filter reads that attribute instead of the state. The source can be of any domain (`weather`, `climate`, `sun`, `light`…), and the result is an ordinary sensor. You can filter several attributes of one source, and its state as well.
 
 **Two ways to write it.** `attribute: current_temperature`, or after the entity_id: `source: climate.salon.current_temperature`. The filtered entity's own `source` attribute is written the second way.
 
@@ -210,7 +213,6 @@ With `attribute`, the filter reads that attribute of the source instead of its s
 **Angles.** An attribute in `°` is averaged as an angle only if its name says it is a direction (`bearing`, `direction`, `azimuth`, `heading`, `yaw`, `wind_dir`): a sun's elevation is not.
 
 Attributes are read as [history-explorer-card](https://github.com/Cook23/history-explorer-card) reads them.
-
 
 ---
 
@@ -232,63 +234,90 @@ A filtered entity can be the source of another filter, but only when you name it
 
 ## 🔧 Fine-Tuning
 
-Set `tau` first — everything rests on it — then the deadband, then, if needed, the rate limits.
+The defaults suit most sensors. To go further, set `tau` first, as everything rests on it, then the deadband if needed.
 
-### 1. `tau`: the base of everything
+### 1. `tau`: how strongly it smooths
 
-`tau` is the time constant of the low-pass, in seconds. It does not depend on how often the source reports. It is:
+`tau` is a duration, in seconds. Variations much shorter than `tau` are erased, those much longer are kept. After a sudden change, the filtered value has covered about two thirds of the way after one `tau`, and nearly all of it after three.
 
-- **the time constant of the physical system measured**, or
-- **the time below which you consider an event not worth recording** — a kettle running for two minutes hardly matters for the month's bill.
+It does not depend on how often the sensor sends its values. Choose it from what you measure:
 
-**Estimating the time constant of a system** — an example, very approximate. You come back from holidays. It is night, there is no wind and no sun: nothing unusual disturbs the house, which is at 15 °C. You set the thermostat to 20 °C. The time constant of the house is the time it takes to reach 18 °C — 63 % of the 5 °C step asked for. No need to try it: everyone knows "we'll be cold for a few hours", so `tau` is a few hours. That is enough for a sensible `tau` — and it is the same whether the thermometer reports every second or every minute.
+- **the time below which an event is not worth recording to you** — a kettle running for two minutes hardly matters for the month's bill —, or
+- **the time what you measure takes to react.**
 
-> A house's temperature is closer to an integrator of the heating power than to a first order: seeing it as a first order over a step of a few degrees is a rough approximation, but good enough to choose `tau`.
+**An example, very approximate: a house's temperature.** You come back from holidays, the house is at 15 °C and you set the thermostat to 20 °C. How long until it reaches 18 °C, about two thirds of the way? No need to try it: everyone knows "we'll be cold for a few hours", so `tau` is a few hours. That is precise enough, whether the thermometer sends a value every second or every minute.
 
-**The source's period** — the filter works properly when `tau` is at least about **10 times the source's usual reporting period**: it then has enough values to average. A source reporting every minute fits a `tau` of a few hours easily; with a `tau` of 30 s, a source should report every few seconds.
+**It needs enough values to smooth:** `tau` should be at least about **10 times the usual interval between two values** of the sensor. With a value every minute, a `tau` of 10 minutes or more; with a `tau` of 30 s, a value every few seconds.
 
-- **To tune it, look at the filtering alone.** Disable the deadband (`deadband: 0`), plot the source and the filtered output together over a day or two, and adjust `tau` until the filtered curve keeps the real variations and drops the noise. Then go on to the deadband.
-- **If the source slows down** beyond `tau` for a while (or always reports less often than that), nothing breaks: the output stays within the source's range, without overshoot, and reaches the source's value. It just no longer filters anything useful.
-- `tau` also sets the default of `deadband_tau_sigma` (100 × `tau`) and the time constant of the integral correction (below).
+**To adjust it,** set `deadband: 0` for a day or two and plot the sensor and its filtered value together. Change `tau` until the filtered curve keeps the real variations and drops the noise. Then remove `deadband: 0`.
+
+**If the sensor slows down,** nothing breaks: the filtered value stays right and reaches the sensor's value. There is just nothing left to smooth.
 
 ### 2. The deadband: what gets written
 
-The deadband is there so as not to flood the Recorder: keep about one point in ten, or fewer, and keep what matters:
+The deadband is the smallest change worth writing. It is there so as not to flood the Recorder, Home Assistant's database, while keeping what matters:
 
-- a **change of state of the system** — a big consumer starting — is written at once;
-- while the signal just **lives**, a point now and then;
-- **no static error**: when the source holds still, the published value ends up equal to it (integral correction, below).
+- a **real change**, such as a big appliance starting, is written at once;
+- while the measurement just **lives**, a point now and then;
+- a **small difference that lasts** is written in the end, so when the sensor holds still, the filtered value ends up equal to it.
 
-**Automatic (default)** — leave `deadband` unset. The deadband is `deadband_k_sigma × σ`, where σ is the variability of the filtered output over `deadband_tau_sigma` (100 × `tau` by default). That period covers the system's significant events, so the deadband follows the amplitude of what the system usually does.
+**Automatic (default).** The filter watches how much the measurement usually varies, and takes twice that as the deadband. On a simulated household power consumption, this divides the writes by 15 to 20, and an appliance starting is written within 10 to 30 s.
 
-- Measured on a simulated household power consumption (`tau: 30`, a value every 5 s): writes divided by 15 to 20; a point about every minute while the load lives; a consumer starting written within 10 to 30 s; its stop within about 2 × `tau`, since σ then includes the consumer's own step.
-- **Stabilization.** The time constant of σ starts at 10 × `tau` and grows to `deadband_tau_sigma`; allow about 3 × `deadband_tau_sigma` — 300 × `tau` by default — for the estimate to settle: about 5 hours with `tau` = 1 minute, about 12 days with `tau` = 1 hour.
-- **`deadband_k_sigma`** (default 2) mostly sets **how soon** a change is written; the number of writes changes little. At 1.5, the stop of a consumer is written up to several times sooner, for about 10 % more writes. Higher: fewer writes, later.
-- **`deadband_tau_sigma`** sets **how long** the deadband remembers what the system does. Longer: it remembers rarer events, and stays wider for longer after them. Shorter: it follows a change of regime sooner, but narrows in quiet periods, so more writes once the signal lives again.
+- **It needs time to learn:** about 300 × `tau`, so 5 hours with `tau: 60`, 12 days with `tau: 3600`.
+- **`deadband_k_sigma`** (2 by default) sets how soon a change is written. Lower, 1.5 for example: sooner, for about 10 % more writes. Higher: later, with fewer writes.
+- **`deadband_tau_sigma`** (100 × `tau` by default) sets how far back it looks to know what is usual. Longer: it remembers rarer events. Shorter: it adapts faster, but writes more after a quiet period.
 
-**Fixed** — `deadband` in the source's unit (`deadband: 50` on a power sensor), when you know the size of a significant change, such as the smallest appliance you want to see. `deadband_tau_sigma` and `deadband_k_sigma` are then ignored.
+**Fixed.** Set `deadband` in the sensor's unit when you know the smallest change you want to see: `deadband: 50` for the smallest appliance on a power sensor.
 
-**Disabled** — `deadband: 0`: every filtered value is written, within the rate limits.
+**None.** With `deadband: 0`, every filtered value is written, within the limit of `max_rate_dt`.
 
-### 3. Rate limits
+#### Large steps
 
-- `max_rate_dt` (10 s; 0: no limit): at most one write per this interval — except around a silence: the last value once the output reaches it, what `silence` shows then, the end-of-silence marker and the first real value after it.
-- `min_rate_dt` (3600 s): at least every this interval, the value is published again, whatever the deadband. A value that has moved, even under the deadband, is written; one still the same once rounded is not recorded again by Home Assistant.
+A large step makes the automatic deadband wider for a while, so the next change is written a little later. If a sensor often jumps from one level to another and you want each jump sooner, lower `deadband_k_sigma` to 1.5, or set a fixed `deadband`.
 
----
+#### Very small values
 
-### ❗ Deadband Formula
+The automatic deadband is never below 0.001 in the sensor's unit. If all the variations are smaller than that, set `deadband` and `round` yourself, or use a smaller unit.
 
-The implementation uses an integral deadband formula:
+#### Examples
 
+```yaml
+lowpass_dt:
+  sensors:
+    # Fixed deadband: a change of 5 W is published at once, a smaller one only if it lasts
+    - source: sensor.oven_power
+      tau: 30
+      deadband: 5
+
+    # Automatic deadband, quicker to adapt to a wind that rises or falls
+    - source: sensor.wind_speed
+      tau: 20
+      deadband_tau_sigma: 600     # looks back over 10 minutes
+      deadband_k_sigma: 1.5       # writes sooner than the default (2)
+
+    # A battery's power, often jumping, each jump wanted at once: no deadband
+    - source: sensor.battery_power
+      tau: 5
+      deadband: 0
+
+    # One decimal, whatever the deadband
+    - source: sensor.room_temperature
+      tau: 300
+      round: 1
 ```
-e  = y − y_last_published          (deviation from the last written value)
-Δt = time since the last written value
-i  = e × Δt / tau
-Publish if |e| ≥ D  or  |i| ≥ D
-```
 
-A deviation smaller than the deadband `D` is still written if it lasts: the longer it lasts, the larger `i`. Half the deadband is written after 2 × `tau`, a tenth after 10 × `tau`. So the published value ends up equal to the source when it holds still: no static error.
+### 3. How often it writes
+
+`max_rate_dt` and `min_rate_dt` rarely need to be changed:
+
+- **`max_rate_dt: 10`** — not more than one write every 10 seconds. It protects the Recorder; the automatic deadband almost never reaches it. Around a [silence](#-silence-detection), a few writes may come closer together, so that the curve is right.
+- **`min_rate_dt: 3600`** — at least one publish every hour while the sensor is sending, even if the value is stable. Home Assistant records it only if the value has changed.
+
+#### Why `max_rate_dt` is smaller than `min_rate_dt`
+
+Both are durations in seconds, but they are named after the *rate* they give, and a high rate is a short interval. The highest rate, one write every 10 s, is therefore a smaller number than the lowest rate, one every 3600 s.
+
+So `max_rate_dt` must be smaller than `min_rate_dt`. If it is not, both take their defaults, with a warning. If you set only one, the other follows when needed: `min_rate_dt: 2` alone sets `max_rate_dt` to 1, `max_rate_dt: 7200` alone sets `min_rate_dt` to 14400.
 
 ---
 
@@ -298,23 +327,23 @@ A deviation smaller than the deadband `D` is still written if it lasts: the long
 |-----------|------|------|---------|-------------|
 | `source` | string | — | required in `sensors:` | Entity to filter, of any domain, or one of its attributes (`climate.salon.current_temperature`) |
 | `match` | string | — | required in `patterns:` | Entities to filter, of any domain, with wildcards (`sensor.temperature_*`, `input_number.*`) — see [Patterns](#patterns) |
-| `unit` | string | — | the source's | Unit of the filtered entity, instead of the source's or the one derived for an attribute |
-| `device_class` | string | — | the source's | Device class of the filtered entity (one of Home Assistant's, or `none`), instead of the source's or the one derived |
-| `state_class` | string | — | the source's | State class of the filtered entity (`measurement`, `total`…, or `none`), instead of the source's or the one derived |
+| `unit` | string | — | the source's | Unit of the filtered entity, to choose it yourself |
+| `device_class` | string | — | the source's | Device class of the filtered entity: one of Home Assistant's, or `none` |
+| `state_class` | string | — | the source's | State class of the filtered entity: `measurement`, `total`…, or `none` |
 | `attribute` | string | — | None | Filter this attribute instead of the state, or a sub-attribute by its path (`forecast.0.temperature`) — see [Filtering an attribute](#filtering-an-attribute) |
-| `tau` | float | seconds | 60.0 | Low-pass time constant: the time constant of the system measured, or the time below which an event is not worth recording — ideally at least 10 times the source's usual reporting period (see [Fine-Tuning](#-fine-tuning)) |
-| `prefix` | string | — | `lp_` | Prefix for generated entity_id |
+| `tau` | float | seconds | 60 | How strongly it smooths — see [Fine-Tuning](#1-tau-how-strongly-it-smooths) |
+| `prefix` | string | — | `lp_` | Start of the entity_id: `sensor.power` gives `sensor.lp_power` |
 | `suffix` | string | — | `(Filtered)` | Suffix of the name: *Pressure (Filtered)* — see [Names and devices](#names-and-devices) |
 | `name` | string | — | None | Name of the filtered entity, instead of the source's with `prefix` and `suffix`. It gives the entity_id too: `Power (smooth)` is `sensor.power_smooth`. In `sensors:` only |
 | `unique_id` | string | — | auto | Identifier of the filtered entity, when two entries would otherwise give the same one. In `sensors:` only |
-| `deadband` | float | same unit as the source sensor | None | Fixed deadband threshold, in the source's own unit (W, °C, %, …). If set, disables the automatic (adaptive) deadband entirely — see below. |
-| `deadband_tau_sigma` | float | seconds | max(100×tau, 10) | Longest time constant of the moving average that estimates the variability (σ) of the filtered output; it starts at 10 × `tau` and grows to this value. Longer: the deadband remembers rarer events; shorter: it follows a change of regime sooner. Only relevant when `deadband` is not set. |
-| `deadband_k_sigma` | float | dimensionless (multiplier) | 2.0 | Multiplies the estimated σ to get the adaptive deadband (`deadband = k × σ`). Mostly sets how soon a change is written: lower = sooner, a few more writes; higher = later, fewer writes. Only relevant when `deadband` is not set. |
-| `min_rate_dt` | float | seconds | 3600 | Longest interval between two publishes (heartbeat) — see [Rate limits](#why-max_rate_dt-is-smaller-than-min_rate_dt) |
-| `max_rate_dt` | float | seconds | 10 | Shortest interval between two publishes (rate limiter; 0: no limit). Must be smaller than `min_rate_dt` |
-| `round` | int | number of decimal places | auto | Decimals of the published value: `2` publishes 12.35 for 12.3456; a negative number rounds to tens, hundreds… Automatic: chosen from the deadband (6 at most; 2 with `deadband: 0`) |
-| `circular` | number, string or `false` | same unit as the source (a period) | automatic | For angles: the period (`360`, `2pi`), or `false` for never — see [Angles](#angles) |
-| `silence` | string | — | `last` | What is shown while the source is silent: `last`, `zero` or `unknown` — see [During a silence](#during-a-silence) |
+| `deadband` | float | the source's | automatic | Smallest change worth writing; `0`: none — see [The deadband](#2-the-deadband-what-gets-written) |
+| `deadband_tau_sigma` | float | seconds | 100 × `tau`, at least 10 | Automatic deadband: how far back it looks to know what is usual |
+| `deadband_k_sigma` | float | — | 2 | Automatic deadband: how many times the usual variation. Lower: a change is written sooner |
+| `min_rate_dt` | float | seconds | 3600 | Longest interval between two publishes |
+| `max_rate_dt` | float | seconds | 10 | Shortest interval between two writes (0: no limit). Must be smaller than `min_rate_dt` — see [How often it writes](#3-how-often-it-writes) |
+| `round` | int | decimals | automatic | Decimals of the filtered value: `2` gives 12.35 for 12.3456; `-1` rounds to tens. Automatic: chosen from the deadband (6 at most; 2 with `deadband: 0`) |
+| `circular` | number, string or `false` | the source's | automatic | For angles: the value of a full turn (`360`, `2pi`), or `false` for never — see [Angles](#angles) |
+| `silence` | string | — | `last` | What is shown while the sensor is silent: `last`, `zero` or `unknown` — see [During a silence](#during-a-silence) |
 | `debug` | boolean | — | false | Add the filter's internal values to the entity's attributes |
 
 ### Names and devices
@@ -335,22 +364,13 @@ A deviation smaller than the deadband `D` is still written if it lasts: the long
 - **Named in `sensors:`:** its filtered entity stays as long as the entry does. Once you remove the entry, it goes the same way, at the second restart.
 - **The whole `lowpass_dt:` section removed:** all the filtered entities are removed at once.
 
-### Why `max_rate_dt` is smaller than `min_rate_dt`
-
-Both are durations in seconds, named after the *rate* they enforce, and a high rate is a short interval:
-
-- `max_rate_dt`, the highest rate: at least 10 s between two publishes, except [around a silence](#3-rate-limits). It protects the Recorder, and the adaptive deadband almost never reaches it.
-- `min_rate_dt`, the lowest rate: a publish at least every hour while the source is not silent, even if the value is stable. Home Assistant records it only if it has changed.
-
-So `max_rate_dt` must be smaller than `min_rate_dt`. If it is not, both take their defaults, with a warning. If you set only one, the other follows when needed: `min_rate_dt: 2` alone sets `max_rate_dt` to 1, `max_rate_dt: 7200` alone sets `min_rate_dt` to 14400.
-
 ### Angles
 
 359° and 1° average to 0°, not 180°: an angle is averaged around the circle, as in Home Assistant's statistics.
 
-- **Automatic (default):** a source in `°`, or with the state class `measurement_angle`, is an angle with a period of 360. Not one in `°` whose name says it is no direction (`elevation`, `altitude`, `zenith`, `inclination`, `latitude`).
+- **Automatic (default):** a source in `°`, or with the state class `measurement_angle`, is an angle, a full turn being 360. Not one in `°` whose name says it is no direction (`elevation`, `altitude`, `zenith`, `inclination`, `latitude`).
 - **`circular: false`:** never an angle.
-- **`circular: 360`, `circular: 2pi`…:** an angle with that period.
+- **`circular: 360`, `circular: 2pi`…:** an angle whose full turn has that value.
 
 A `total_increasing` source is never an angle. The values are the same as those of the `circular` option of [history-explorer-card](https://github.com/Cook23/history-explorer-card).
 
@@ -358,7 +378,7 @@ A `total_increasing` source is never an angle. The values are the same as those 
 
 The filtered value of a meter (state class `total_increasing`) never goes down, except when the meter is reset; it then starts again from the new value. A small dip is held: the filtered value waits until the meter passes it again.
 
-A reset is a drop of more than 10 % — Home Assistant's rule for its statistics — plus 10 steps of the rounding, at most 1 in the source's unit: 0.2 then 0.17 is not a reset. The drop is measured from the source's previous value and from the published one, so a meter going down in several small steps is seen as reset too.
+A reset is a drop of more than 10 %, Home Assistant's own rule, plus a small margin so that a mere change of rounding (0.2 then 0.17) is not taken for one. A meter that goes down in several small steps is recognized too.
 
 ### During a silence
 
@@ -370,144 +390,55 @@ Once the source stops publishing and the output has reached its last value, `sil
 
 On a meter (`total`, `total_increasing`), `zero` shows *unknown*: Home Assistant's statistics would take a 0 for a reset.
 
-### Deadband parameters in practice
-
-Set `deadband` (fixed), or leave it unset (adaptive) and adjust `deadband_tau_sigma` and `deadband_k_sigma` if needed — see [Fine-Tuning](#2-the-deadband-what-gets-written).
-
-#### Large steps
-
-σ includes every real movement within `deadband_tau_sigma`, steps included — by design, since that is what sets what the system usually does. Right after a large step, the deadband is therefore wider for a while: the next change is written a little later (within about 2 × `tau` in the power tests), and the integral correction still lets a lasting deviation through. If a source switches between levels often and you want each switch written sooner, lower `deadband_k_sigma` (1.5), or set a fixed `deadband` in the source's unit.
-
-```yaml
-lowpass_dt:
-  sensors:
-    # Fixed deadband: a change of 5 W is published at once, a smaller one only if it lasts
-    - source: sensor.oven_power_raw
-      tau: 30
-      deadband: 5
-
-    # Adaptive deadband, quicker to follow a change in what the system usually does
-    - source: sensor.wind_speed_raw
-      tau: 20
-      deadband_tau_sigma: 600     # estimate σ over 10 minutes
-      deadband_k_sigma: 1.5       # more sensitive than the 2.0 default
-
-    # Frequent large steps (battery power), each one wanted at once: no deadband
-    - source: sensor.battery_power_raw
-      tau: 5
-      deadband: 0
-
-    # One decimal, whatever the deadband
-    - source: sensor.room_temperature_raw
-      tau: 300
-      round: 1
-```
-
 ---
 
 ## 🧠 What Makes It Different
 
-### ✔ Time-aware integration (Δt-based, zero-order hold)
+### ✔ It counts time, not values
 
-Handles irregular update intervals correctly:
+When a Home Assistant sensor sends nothing, its last value still holds. The filter works the same way: each value counts for as long as it lasted. A peak of 2 seconds counts for 2 seconds, even if it comes after an hour without any news.
 
-```
-dt[n]    = t[n] - t[n-1]
-alpha[n] = 1 - exp(-dt[n] / tau)
-y[n]     = y[n-1] + alpha[n] * (x[n-1] - y[n-1])
-```
-
-The filter time constant `tau` is always expressed in real seconds, regardless of how often the source updates. A sensor publishing every 5 seconds and one publishing every 5 minutes will both be filtered with the same physical time constant if `tau` is identical. With `alpha = 1 - exp(-dt / tau)` — the exact solution of a first-order low-pass whose input is held over `dt` — the result does not depend on how the time is split: one step of 5 minutes or sixty steps of 5 seconds give the same output.
-
-The integration uses a **zero-order hold (ZOH)** formulation: `dt[n]` — the time that has just elapsed — is applied to `x[n-1]`, the value that was actually in effect during that interval, not to the newly arrived `x[n]`. The new sample only becomes "the value in effect" for the *next* interval. This matters for sparse or impulsive signals: a short-lived spike arriving after a long silence is not mistakenly weighted as if it had lasted the whole preceding interval. Between two samples, the output follows its known course toward the value in effect, and is published whenever it moves by the deadband: on a slow source (weather updated every 10 minutes), a new value moves the output at once instead of one sample later.
-
-- No sample-rate dependency.
-- No overshoot. No instability.
-- Acts as a true first-order low-pass filter.
-- Correct behavior after long gaps — no artificial jump on resume.
-- Correct time attribution for irregularly sampled, impulsive signals.
-
----
+- The smoothing is the same whether the sensor sends every 5 seconds or every 5 minutes.
+- The filtered value never goes beyond the sensor's own values, and does not jump after a long gap.
+- Between two values, the filtered value goes on moving toward the last one. On a slow sensor, such as a weather updated every 10 minutes, it follows a new value at once.
 
 ### ✔ Silence detection
 
-When a sensor stops publishing for longer than:
+The filter learns how often the sensor usually sends. When nothing has come for clearly longer than that, or for one `tau`, it considers the sensor silent. It does not freeze:
 
-```
-dt_silence = min(mean(dt) + 3σ + 0.1 s, tau)      (never less than 1 s)
-```
+- it goes on, by itself, to the sensor's last value, and stops there;
+- it then shows that value, or what [`silence`](#during-a-silence) asks for;
+- when the sensor resumes, it adds a point at the end of the silence, so that a graph shows a flat line and not a slope between the two ends. This point differs from the last value by one more decimal, as Home Assistant would not record it otherwise. Meters have none.
 
-The silence threshold is learned automatically from the source's observed update rate, and capped at `tau`: once `tau` has elapsed with no new value, the last value is treated as still in effect and the output is driven all the way to it. This is a *timing* estimate (how long between updates), completely independent from the adaptive deadband (which estimates the variability of the *value*). Disabling the deadband with `deadband: 0` has no effect on silence detection, and vice versa. When silence is detected:
+**A sensor repeating exactly the same value** may be taken for silent, since Home Assistant does not report a value that does not change. It makes no difference: the filtered value goes to that same value.
 
-- Synthetic updates are injected at the source's mean interval (at most `tau`, never less than 1 s).
-- The filter converges smoothly toward the last known real value.
-- The final published output equals the last real value received before silence, or what [`silence`](#-parameters) sets.
-- When the source resumes, an end-of-silence marker closes the flat plateau, so that a graph drawn from the stored points shows it flat rather than as a diagonal: the plateau's value, nudged by 10^-(decimals+1) toward the new value (never outside the source's range). It is published when the output had reached the last value and the new value departs from it by at least the deadband — not on `total` / `total_increasing` sources, nor once `silence: unknown` has replaced the plateau.
-
-What counts as a sample, and so ends a silence: for a source's state, every change Home Assistant reports — a new value, but also the same value with another attribute changed, or a sensor that reports each measure even when equal (`force_update`); for an [attribute](#filtering-an-attribute), only a new value of that attribute. A source repeating the same state with nothing else changed is not seen, and is silent.
-
-No frozen fake values. No interpolation artifacts.
-
-Unlike Home Assistant's built-in low-pass filter, which simply has nothing left to do once its source stops emitting events, lowpass_dt keeps working during silence: it actively drives the output toward the source's last known value instead of leaving it wherever it happened to be.
-
-If a source publishes about every second with a short `tau`, an ordinary delay may be taken for a silence. It does no harm: the filter only starts driving the output to the last value, and no wrong value is published.
-
----
+**A sensor sending about every second, with a short `tau`,** may be taken for silent after an ordinary delay. It does no harm: no wrong value is published.
 
 ### ✔ Adaptive deadband
 
-Optional adaptive deadband:
-
-```
-deadband = k × sigma(filtered_signal)
-```
-
-The deadband threshold is estimated from the signal's own variability over time, without any manual configuration. σ is measured on the filtered output over `deadband_tau_sigma` (100 × `tau` by default), a period that covers the system's significant events: what the system does all the time is written now and then, what changes its state is written at once.
-
-- Self-tuning — adapts to the amplitude of the system's own variations automatically.
-- Divides the writes by 10 or more, while keeping the changes of state.
-- Falls back to a fixed deadband if `deadband` is explicitly set.
-- Integral correction ensures slow drifts are still captured even below the threshold.
-- Never below 0.001 in the source's unit: for a source whose variations stay under that (2·10⁻⁴ ± 10⁻⁵), set `deadband` and `round` by hand, or use a smaller unit.
-
----
-
-### ✔ Recorder-friendly
-
-- Suppresses insignificant updates — recorder writes divided by ~10 on typical sensors.
-- Keeps long-term statistics meaningful.
-- Designed for chatty sensors (power, temperature…) as well as slow ones (weather).
-- Pattern mode allows a single config line to cover dozens of sensors.
+The filter learns how much each measurement usually varies, and writes only what stands out. Nothing to set by hand, whether it is a power of thousands of watts or a temperature of a few tenths of a degree. Typically, 10 times fewer writes or better, and the real changes are all there. See [The deadband](#2-the-deadband-what-gets-written).
 
 ---
 
 ## 🏗 Architecture
 
-- **LowpassCore** → Pure math engine (Δt-aware, zero-order hold, adaptive sigma, deadband)
-- **TauInjector** → Silence detection, injection, and the output followed between samples
-- **Publisher** → What is written to Home Assistant, and when
-- **HA-native restore** → Clean persistence
-
-Event-driven, no polling. How the code is organized, and where a change goes: [ARCHITECTURE.md](ARCHITECTURE.md).
+How the code is organized, and where a change goes: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ---
 
 ## 📈 Performance
 
-- Event driven, no background loops
-- Injection active only during silence; between samples, one timer, only while the output is still moving
-- Fixed cost per update of a filtered source, regardless of sensor count
-- With `patterns`, each state change in Home Assistant is matched against the patterns: a small cost, in proportion to the whole activity of Home Assistant
+- It works only when a sensor sends a value, during a silence, or while a filtered value is still moving.
+- The cost of a filter does not depend on how many there are.
+- With `patterns`, each change of any entity is compared with the patterns: a small cost.
 
 ---
 
 ## ⚠ Known Limitations
 
-- No ConfigFlow UI yet
-- Not reviewed for HA Core inclusion
-- After a large step, the adaptive deadband is wider for a while — see [Large steps](#large-steps)
-- A source publishing about every second with a short `tau` can be taken for silent — see [Silence detection](#-silence-detection). No option turns this detection off
-- Other edge cases may exist
+- Configured in YAML only, not in Home Assistant's interface
+- After a large step, changes are written a little later for a while — see [Large steps](#large-steps)
+- Silence detection cannot be turned off
 
 ---
 
@@ -531,33 +462,43 @@ So yes, errors and mistakes are absolutely possible. Please be kind.
 
 ## References
 
-### Zero-Order Hold and Correct Time Attribution
+For those who want the calculation. None of it is needed to use the integration.
 
-Applying `dt[n]` to `x[n-1]` instead of `x[n]` is a standard **zero-order hold (ZOH)** reconstruction: between two samples, the only value actually known to have been in effect is the previous one. This avoids attributing the full preceding interval's weight to a value that has only just arrived — a bias that is invisible on smooth, densely-sampled signals but significant on sparse or impulsive ones (short spikes, event-driven sensors, long gaps followed by a brief excursion).
+### The filter
 
-This is closely related to:
+```
+dt[n]    = t[n] - t[n-1]
+alpha[n] = 1 - exp(-dt[n] / tau)
+y[n]     = y[n-1] + alpha[n] * (x[n-1] - y[n-1])
+```
 
-- **Zero-Order Hold (ZOH) reconstruction**, as used in sampled-data and digital control systems
-- **Causal filtering** — the filter output at time `t[n]` never depends on information only available after `t[n-1]`
+This is the exact first-order low-pass of a value held between two samples (**zero-order hold**): `dt[n]`, the time just elapsed, weighs `x[n-1]`, the value in effect during that time, and not `x[n]`, which has only just arrived. The result does not depend on how the time is split: one step of 5 minutes or sixty steps of 5 seconds give the same output.
 
-### Adaptive Delta Encoding: writing what is significant
+### The silence
 
-The deadband implements a form of **adaptive delta encoding** (also known as *send-on-delta* or *level-crossing sampling*): instead of writing every filtered value, the system
+```
+dt_silence = min(mean(dt) + 3σ + 0.1 s, tau)      (never less than 1 s)
+```
 
-- applies a first-order low-pass filter (which removes the noise),
-- estimates the amplitude (σ) of the filtered signal's own variations over `deadband_tau_sigma`,
-- writes only when the filtered signal moves away from the last written value by more than `k·σ`.
+The mean and σ are those of the intervals between the source's values, over a moving average. During a silence, the last value is injected at the mean interval (at most `tau`, at least 1 s) until the output reaches it.
 
-The deadband has nothing to do with the measurement's uncertainty: it sorts what is **significant** from what is not. A variation within the amplitude of what the system does all the time is not significant — writing it would fill the Recorder for little — and is written only now and then; a change of state of the system, well beyond that amplitude, is written at once. With `k = 2`, a variation of the usual amplitude crosses the threshold rarely (about 5 % of the time if those variations were Gaussian), while a change of state crosses it at once.
+What counts as a value: for a state, every change Home Assistant reports, even to the same value (another attribute changed, or `force_update`); for an attribute, only a new value of it.
 
-This approach is closely related to:
+### The deadband
 
-- **Adaptive Delta Modulation (ADM)**
-- **Level-Crossing Sampling**
-- **Send-on-Delta transmission schemes**
-- Statistical thresholding based on **Rice's level-crossing theory**
+```
+D  = k × σ(y)                      (or the fixed deadband)
+e  = y − y_last_published
+Δt = time since the last written value
+i  = e × Δt / tau
+Publish if |e| ≥ D  or  |i| ≥ D
+```
 
-#### Bibliography
+σ is the variability of the filtered output, over a moving average whose time constant starts at 10 × `tau` and grows to `deadband_tau_sigma`. The integral term `i` writes a small deviation that lasts: half the deadband after 2 × `tau`, a tenth after 10 × `tau`.
+
+The deadband has nothing to do with the measurement's uncertainty: it sorts what is **significant** from what is not. This is a form of **adaptive delta encoding**, also known as *send-on-delta* or *level-crossing sampling*, close to adaptive delta modulation and to Rice's level-crossing theory.
+
+### Bibliography
 
 - Rice, S. O. (1944–1945). *Mathematical Analysis of Random Noise*. Bell System Technical Journal.
 - Proakis, J. G., & Salehi, M. *Digital Communications*. McGraw-Hill.
