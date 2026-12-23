@@ -1,4 +1,4 @@
-[![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg?style=for-the-badge)](https://github.com/hacs/integration)
+[![Marketplace](https://img.shields.io/badge/Marketplace-Custom-orange.svg?style=for-the-badge)](https://www.home-assistant.io/integrations/marketplace/)
 [![GitHub release](https://img.shields.io/github/v/release/Cook23/lowpass_dt?style=for-the-badge)](https://github.com/Cook23/lowpass_dt/releases)
 [![GitHub stars](https://img.shields.io/github/stars/Cook23/lowpass_dt?style=for-the-badge)](https://github.com/Cook23/lowpass_dt/stargazers)
 ![Math Driven](https://img.shields.io/badge/design-math%20driven-black?style=for-the-badge)
@@ -60,21 +60,22 @@ See [CHANGELOG.md](https://github.com/Cook23/lowpass_dt/blob/v1.4-dev/CHANGELOG.
 
 Home Assistant 2025.1 or later. The integration is tested automatically on 2025.1, 2025.6, 2025.10, 2026.2 and 2026.10.
 
-### HACS (recommended)
+### Marketplace (recommended)
 
-Add this repository as a **custom repository** in HACS: `https://github.com/Cook23/lowpass_dt`
-
-1. HACS → ⋮ (top right) → Custom repositories
-2. Repository: `https://github.com/Cook23/lowpass_dt`
-3. Category: **Integration**
-4. Install
+1. *Settings › Marketplace*; the first time, accept its warning
+2. **Add from link** (top right): `https://github.com/Cook23/lowpass_dt`. The first time, Home Assistant asks to connect GitHub
+3. Select *Lowpass DT* in the list, then **Install**
+4. Add `lowpass_dt:` to `configuration.yaml` — see [Configuration](#-configuration)
 5. Restart Home Assistant
+
+Before Home Assistant 2026.11, the Marketplace is HACS: *HACS › ⋮ › Custom repositories*, the same link, type *Integration*.
 
 ### Manual install
 
 1. Download this repository
 2. Copy its `custom_components/lowpass_dt` folder into `config/custom_components/`
-3. Restart Home Assistant
+3. Add `lowpass_dt:` to `configuration.yaml` — see [Configuration](#-configuration)
+4. Restart Home Assistant
 
 ---
 
