@@ -2,8 +2,8 @@
 
 Home Assistant custom integration (HACS): a time-aware low-pass filter for sensors.
 Code in `custom_components/lowpass_dt/`, organized as described in `ARCHITECTURE.md` (keep it
-up to date). User-facing changes go in `CHANGELOG.md`; the README "Version highlights" lists
-new features only, never bug fixes.
+up to date). User-facing changes go in `CHANGELOG.md`; what goes in the README and its
+"Version highlights": see *A README is not a changelog* below.
 
 Two lines are maintained: `v1.4-dev` (1.4, the current version, out of beta since 1.4.4,
 the repository's default branch) and `v1.3-legacy` (1.3.x, the former `main`, fixes only).
@@ -64,6 +64,18 @@ Tests: see `tests/README.md`.
   source's value before and against the value published (a drop in steps). A smaller dip is
   held, the output never goes down otherwise. (A deadband so wide that the decimals fall to
   0 is a problem of its own, not the reset's.)
+
+## A README is not a changelog — set by the user, not negotiable (the card's rule, here too)
+
+- **README.md: how to use the integration as it is**, for a user: what an option does and when to
+  use it, not how the code does it. Never what changed nor what it was before.
+- **"Version highlights": when each important feature appeared, usable** — "oh, that's new, I must
+  try it". One short line per feature, at the one version where it could first be used. Never a
+  fix, a refinement, an extension of a feature already there, a beta's end, tests; a version of
+  those only has no line. Only the versions of its own branch (1.4 here).
+- **CHANGELOG.md: everything that changes, version by version.**
+- Before adding a highlight: does it bring an important feature that wasn't usable before? If
+  not, no line.
 
 ## Fixing is not removing — set by the user, not negotiable
 

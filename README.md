@@ -17,16 +17,12 @@
 
 ## 📋 Version highlights
 
-A quick look at the milestones — see [CHANGELOG.md](https://github.com/Cook23/lowpass_dt/blob/v1.4-dev/CHANGELOG.md) for the complete, version-by-version detail.
+See [CHANGELOG.md](https://github.com/Cook23/lowpass_dt/blob/v1.4-dev/CHANGELOG.md) for the detail, version by version.
 
-- **v1.4.10** — Options given once under `lowpass_dt:`, for every entry (`suffix`, `tau`…).
-- **v1.4.4** — The 1.4 line out of beta. Several filters on one source, each with a `name` of its own.
-- **v1.4.3 (beta)** — Sub-attributes as the source, by their path (`forecast.0.temperature`), as history-explorer-card reads them.
-- **v1.4.1 (beta)** — An attribute as the source (`attribute:`, or `climate.salon.current_temperature`): a weather's wind speed, a thermostat's temperature, filtered into an ordinary sensor with its unit, device class and state class; `unit`, `device_class` and `state_class` to set them on any filtered entity.
-- **v1.4.0 (beta)** — The exact first-order low-pass whatever the source's rhythm, the output followed between two samples (no more delay of one sample on slow sources); a test suite against a real Home Assistant.
-- **v1.3.17** — Angles detected automatically: a source in `°` or with state class `measurement_angle` is filtered as circular (no more 180° averages around the north); `circular: false` turns it off.
-- **v1.3.15** — Zero-order hold (ZOH): each value weighted by the time it was actually in effect, for sparse or impulsive sources.
-- **v1.3.14** — End-of-silence marker, so that a graph drawn with straight lines shows a flat plateau over a silence instead of a diagonal.
+- **v1.4.10** — Options given once for every entry (`suffix`, `tau`…).
+- **v1.4.9** — The filtered entity shown on its source's device, with its area.
+- **v1.4.4** — Several filters on one source, each with its own `name`.
+- **v1.4.1** — An attribute as the source: a thermostat's temperature, a weather's wind speed.
 
 ---
 
@@ -134,7 +130,7 @@ No frozen fake values. No interpolation artifacts.
 
 Unlike Home Assistant's built-in low-pass filter, which simply has nothing left to do once its source stops emitting events, lowpass_dt keeps working during silence: it actively drives the output toward the source's last known value instead of leaving it wherever it happened to be.
 
-Like the adaptive deadband, this threshold is learned from an EMA and assumes there's a real gap between "normal update rhythm" and "actual silence" to detect. If a source already publishes near Home Assistant's practical ceiling (~1 reading/second) with a short `tau`, that learned threshold can end up quite tight, and the mechanism may occasionally trigger on ordinary timing jitter rather than a real silence. This is a narrow edge case — a false trigger here only starts an unnecessary injection cycle and does not, by itself, publish an incorrect value — but it's worth knowing about if you're pushing `tau` close to your source's real update interval.
+If a source publishes about every second with a short `tau`, an ordinary delay may be taken for a silence. It does no harm: the filter only starts driving the output to the last value, and no wrong value is published.
 
 ---
 
@@ -169,7 +165,7 @@ The deadband threshold is estimated from the signal's own variability over time,
 
 ### Home Assistant versions
 
-The 1.4 line is tested with automated tests against **Home Assistant 2025.1, 2025.6, 2025.10, 2026.2 and 2026.10**: the creation of filtered entities and their `entity_id` (never derived from the friendly name, no creation loop with a broad pattern), the filter, silences, patterns and restarts. These recent versions are therefore relatively safe; older Home Assistant versions are not covered by the automated tests, and HACS installs the 1.4 line from 2025.1 on.
+Home Assistant 2025.1 or later. The integration is tested automatically on 2025.1, 2025.6, 2025.10, 2026.2 and 2026.10.
 
 ### HACS (recommended)
 
@@ -205,7 +201,7 @@ lowpass_dt:
       max_rate_dt: 10
 ```
 
-Except for `source`, all parameters are optional. Default values are generally sufficient. Unknown keys — a typo, or `sensor:` instead of `sensors:` — are reported as warnings in the log instead of being silently ignored, and so are invalid values: the option then takes its default.
+Only `source` is required: the defaults are generally sufficient. A typo in an option's name or an invalid value is reported as a warning in the log, and the option takes its default.
 
 One source can have several filters, each with a `name` of its own:
 
@@ -220,7 +216,10 @@ lowpass_dt:
       name: Power (hourly trend)
 ```
 
-Two entries that would give the same filtered entity — the same source without a name of its own, or two sources of different domains with the same object id (`sensor.x` and `input_number.x`, both `sensor.lp_x`) — are reported in the log, and only the first one is created: give the other a `name` or a `unique_id`.
+When two entries would give the same filtered entity, only the first is created, and a warning in the log says so. Give the other a `name` or a `unique_id`. It happens with:
+
+- the same source twice, without a `name`;
+- two sources of different domains named alike: `sensor.x` and `input_number.x` both give `sensor.lp_x`.
 
 ---
 
@@ -232,7 +231,7 @@ lowpass_dt:
     - match: "sensor.temperature_*"
 ```
 
-No per-sensor tuning is required because parameters adapt automatically.
+Every matching entity with a numeric value gets its filtered entity, and each filter adapts to its source by itself. See [Patterns](#patterns) for the details.
 
 ### Options for every entry
 
@@ -271,15 +270,24 @@ lowpass_dt:
       attribute: current_temperature
 ```
 
-With `attribute`, the filter reads that attribute of the source instead of its state, and only a new value of the attribute is a sample (a change of the state or of another attribute is not). The source can be of any domain (`weather`, `climate`, `sun`, `light`…); the filtered entity is an ordinary sensor, named `lp_<source>_<attribute>` and "*Source : Attribute (Filtered)*" — on the source's device, "*Device Source : Attribute (Filtered)*", or "*Device Attribute (Filtered)*" for the device's main entity. A source can have several filtered attributes, and its state filtered as well.
+With `attribute`, the filter reads that attribute of the source instead of its state. The source can be of any domain (`weather`, `climate`, `sun`, `light`…), and the result is an ordinary sensor. You can filter several attributes of one source, and its state as well.
 
-The value is read as [history-explorer-card](https://github.com/Cook23/history-explorer-card) reads it: a number, or a number followed by its unit (`12.5 °C`, `80 %`). Its unit is the one the value gives, else the one Home Assistant shows the attribute in: the `temperature_unit`, `wind_speed_unit`… of a weather entity, the temperature unit of Home Assistant for a thermostat's temperatures, `%` for a light's brightness (converted from 0–255) or a cover's position, and the `X_unit` attribute some integrations give (`temperature_unit` for `inside_temperature`). The device class is one that unit allows, chosen by the source's domain, then the unit alone, then the attribute's name (`W` is always `power`; `%` is `humidity`, `moisture`, `battery` or `power_factor` when the name says so, none otherwise; nothing for a light, a cover, a valve, a fan, a media player or the sun), and the state class from the device class (`measurement` in general). An attribute in `°` is circular only if its name says so (`bearing`, `direction`, `azimuth`, `heading`, `yaw`, `wind_dir`): a sun's elevation is not.
+**Two ways to write it.** `attribute: current_temperature`, or after the entity_id: `source: climate.salon.current_temperature`. The filtered entity's own `source` attribute is written the second way.
 
-**Sub-attributes.** An attribute holding a dictionary or a list is read level by level, as history-explorer-card and mini-graph-card read it: the key in a dictionary, the index in a list — `attribute: rooms.salon.humidity`, `attribute: forecast.0.temperature`. The filtered entity is named "*Source : Rooms › Salon › Humidity (Filtered)*", `sensor.lp_<source>_rooms_salon_humidity`, and its unit, device class and whether it is an angle come from the last name that is not an index (`humidity`). An attribute whose own name holds a dot is taken as is. Only a new value at the end of the path is a sample.
+**The name.** `sensor.lp_<source>_<attribute>`, shown as "*Source : Attribute (Filtered)*". On a device, the device's name comes first: "*Device Source : Attribute (Filtered)*", or "*Device Attribute (Filtered)*" for the device's main entity.
 
-The filtered entity's `source` attribute names what it filters, written so: `climate.salon.current_temperature`.
+**Sub-attributes.** In an attribute holding a dictionary or a list, give the path, with the key in a dictionary and the index in a list: `attribute: rooms.salon.humidity`, `attribute: forecast.0.temperature`. The filtered entity is `sensor.lp_<source>_rooms_salon_humidity`, "*Source : Rooms › Salon › Humidity (Filtered)*".
 
-As in the card, the attribute can be written after the entity_id (`source: climate.salon.current_temperature`, `source: weather.home.forecast.0.temperature`), and `unit:` always wins. `device_class:` and `state_class:` set those too (`none`: none at all); with `unit:` alone, the device class is derived from it.
+**The value** is a number, or a number followed by its unit (`12.5 °C`, `80 %`).
+
+**The unit** is found automatically: the one written in the value, else the one Home Assistant shows the attribute in. A light's brightness is converted from 0–255 to `%`. When nothing gives it, set `unit:`, which always wins.
+
+**The device class and the state class** are deduced from the unit, the source's domain and the attribute's name: `W` gives `power`, a `%` named `humidity` gives `humidity`. The attributes of a light, a cover, a valve, a fan, a media player or the sun get no device class. To choose them yourself, set `device_class:` and `state_class:` (`none` for none at all).
+
+**Angles.** An attribute in `°` is averaged as an angle only if its name says it is a direction (`bearing`, `direction`, `azimuth`, `heading`, `yaw`, `wind_dir`): a sun's elevation is not.
+
+Attributes are read as [history-explorer-card](https://github.com/Cook23/history-explorer-card) reads them.
+
 
 ---
 
@@ -295,7 +303,7 @@ lowpass_dt:
       name: Power (hourly trend)
 ```
 
-A filtered entity can be the source of another filter, but only when it is named explicitly in `sensors:`. A pattern never filters an entity of this integration, even when its match string matches it (`sensor.*`): it would most likely be a mistake, and would chain filters endlessly (`lp_lp_lp_…`). The guard does not rely on the prefix: an entity is recognized as filtered by Home Assistant's entity registry, which records the integration that created it — with any `prefix`, an empty one included, and after its `entity_id` was renamed in Home Assistant.
+A filtered entity can be the source of another filter, but only when you name it in `sensors:`. A pattern never filters an entity of this integration, even if it matches (`sensor.*`), whatever its `prefix` and even once renamed: the filters would otherwise chain endlessly (`lp_lp_lp_…`).
 
 ---
 
@@ -365,81 +373,108 @@ A deviation smaller than the deadband `D` is still written if it lasts: the long
 
 | Parameter | Type | Unit | Default | Description |
 |-----------|------|------|---------|-------------|
-| `source` | string | — | required | Entity to filter, of any domain (or one of its attributes: `climate.salon.current_temperature`) |
-| `match` | string | — | required | Match string for the sources' entity_id, of any domain, with wildcards (`sensor.temperature_*`, `input_number.*`; pattern mode) |
+| `source` | string | — | required in `sensors:` | Entity to filter, of any domain, or one of its attributes (`climate.salon.current_temperature`) |
+| `match` | string | — | required in `patterns:` | Entities to filter, of any domain, with wildcards (`sensor.temperature_*`, `input_number.*`) — see [Patterns](#patterns) |
 | `unit` | string | — | the source's | Unit of the filtered entity, instead of the source's or the one derived for an attribute |
 | `device_class` | string | — | the source's | Device class of the filtered entity (one of Home Assistant's, or `none`), instead of the source's or the one derived |
 | `state_class` | string | — | the source's | State class of the filtered entity (`measurement`, `total`…, or `none`), instead of the source's or the one derived |
-| `attribute` | string | — | None | Filter this attribute of the source instead of its state, or a sub-attribute by its path (`forecast.0.temperature`) — see [Filtering an attribute](#filtering-an-attribute). With `match`, the pattern applies to entities of every domain that have this attribute. |
+| `attribute` | string | — | None | Filter this attribute instead of the state, or a sub-attribute by its path (`forecast.0.temperature`) — see [Filtering an attribute](#filtering-an-attribute) |
 | `tau` | float | seconds | 60.0 | Low-pass time constant: the time constant of the system measured, or the time below which an event is not worth recording — ideally at least 10 times the source's usual reporting period (see [Fine-Tuning](#-fine-tuning)) |
 | `prefix` | string | — | `lp_` | Prefix for generated entity_id |
-| `suffix` | string | — | `(Filtered)` | Suffix added to the source's own name, as Home Assistant's entity registry gives it. A source on a device: the filtered entity is put on that device, as Home Assistant's own helpers do (derivative, utility_meter…), and named within it — Home Assistant puts the device's name in front: *Météo-France Pression atmosphérique (Filtered)*; *Météo-France (Filtered)* for the device's main entity. A source without a device: *Pressure (Filtered)* |
-| `name` | string | — | None | Explicit name (disables prefix/suffix), which gives the entity_id too: `Power (smooth)` is `sensor.power_smooth`. Explicit sensors only. On a source's device, the device's name in front, as for any entity of a device |
-| `unique_id` | string | — | auto | Optional unique_id seed (explicit sensors only) |
+| `suffix` | string | — | `(Filtered)` | Suffix of the name: *Pressure (Filtered)* — see [Names and devices](#names-and-devices) |
+| `name` | string | — | None | Name of the filtered entity, instead of the source's with `prefix` and `suffix`. It gives the entity_id too: `Power (smooth)` is `sensor.power_smooth`. In `sensors:` only |
+| `unique_id` | string | — | auto | Identifier of the filtered entity, when two entries would otherwise give the same one. In `sensors:` only |
 | `deadband` | float | same unit as the source sensor | None | Fixed deadband threshold, in the source's own unit (W, °C, %, …). If set, disables the automatic (adaptive) deadband entirely — see below. |
 | `deadband_tau_sigma` | float | seconds | max(100×tau, 10) | Longest time constant of the moving average that estimates the variability (σ) of the filtered output; it starts at 10 × `tau` and grows to this value. Longer: the deadband remembers rarer events; shorter: it follows a change of regime sooner. Only relevant when `deadband` is not set. |
 | `deadband_k_sigma` | float | dimensionless (multiplier) | 2.0 | Multiplies the estimated σ to get the adaptive deadband (`deadband = k × σ`). Mostly sets how soon a change is written: lower = sooner, a few more writes; higher = later, fewer writes. Only relevant when `deadband` is not set. |
-| `min_rate_dt` | float | seconds | 3600 | Maximum interval between publishes (heartbeat) |
-| `max_rate_dt` | float | seconds | 10 | Minimum interval between publishes (rate limiter) |
-| `round` | int | number of decimal places | auto | Number of decimal digits to round the published value to (e.g. `round: 2` → `12.345` becomes `12.35`; a negative number rounds to tens, hundreds…). A whole number: any other value is reported and ignored. If omitted, decimals are chosen automatically and adjusted dynamically from the effective deadband (6 at most; 2 with `deadband: 0`). |
-| `circular` | number, string or `false` | same unit as the source sensor (a period) | automatic | Period for circular sensors (angles): the filter averages across 0/360 (359 and 1 average to 0, not 180), as Home Assistant's statistics average an angle — the direction of the mean of unit vectors. Absent, `null` or `none`: automatic — a source with state class `measurement_angle` or a unit of exactly `°` (not `°C`/`°F`) is circular with a period of 360 — except a source in `°` whose name says it is no direction (`elevation`, `altitude`, `zenith`, `inclination`, `latitude`: a sun's elevation goes below 0). `false`: never. A number or numeric string (`360`, `6.28`): that period; `2pi` (any case, spaces ignored): 2π. Any other value, or a period ≤ 0, disables it with a warning. Never applies to a `total_increasing` source. Same values as the `circular` option of [history-explorer-card](https://github.com/Cook23/history-explorer-card). |
-| `silence` | string | — | `last` | Value published after convergence: `last`, `zero` (also written `0`), `unknown`; `none` is `last` |
-| `debug` | boolean | — | false | Enable verbose attributes |
+| `min_rate_dt` | float | seconds | 3600 | Longest interval between two publishes (heartbeat) — see [Rate limits](#why-max_rate_dt-is-smaller-than-min_rate_dt) |
+| `max_rate_dt` | float | seconds | 10 | Shortest interval between two publishes (rate limiter; 0: no limit). Must be smaller than `min_rate_dt` |
+| `round` | int | number of decimal places | auto | Decimals of the published value: `2` publishes 12.35 for 12.3456; a negative number rounds to tens, hundreds… Automatic: chosen from the deadband (6 at most; 2 with `deadband: 0`) |
+| `circular` | number, string or `false` | same unit as the source (a period) | automatic | For angles: the period (`360`, `2pi`), or `false` for never — see [Angles](#angles) |
+| `silence` | string | — | `last` | What is shown while the source is silent: `last`, `zero` or `unknown` — see [During a silence](#during-a-silence) |
+| `debug` | boolean | — | false | Add the filter's internal values to the entity's attributes |
 
-A pattern never filters an entity of this integration, even if the match string matches it (see [Filtering a filtered entity](#filtering-a-filtered-entity)). Creation is limited to 100 entities per pattern, at startup and for sources appearing later alike. A pattern filters numeric sources only; a source not ready at startup (unknown) gets its filtered entity once it has a number. When a source matches several patterns, the first matching pattern in the list applies — for its state, and for each of its attributes.
+### Names and devices
 
-When the source of a pattern disappears, or an entry leaves the configuration, the filtered entity is not removed at once: at the first start of Home Assistant without it, the entity is kept and shown *no longer provided by the integration* — a source that is only late to start (a YAML sensor without `unique_id`) gets it back as it was, renamed `entity_id` included. It is removed at the next restart if still without a source. Reloading the integration does not count as a restart. An explicit entry keeps its filtered entity, source or not; removing the whole `lowpass_dt:` section removes every filtered entity at once.
+- **A source on a device:** the filtered entity is put on that device, as Home Assistant's own helpers do (derivative, utility_meter…). Home Assistant shows the device's name first: *Météo-France Pression atmosphérique (Filtered)*, or *Météo-France (Filtered)* for the device's main entity. A `name` is shown after the device's name too.
+- **A source without a device:** its name and the suffix, *Pressure (Filtered)*.
+- **An `entity_id` you rename in Home Assistant is kept.**
 
-`min_rate_dt` and `max_rate_dt` name a *duration* (`dt`, an interval in seconds), not a *rate* — the "min"/"max" refers to the resulting publish rate they enforce, not to the duration itself. This is the same inversion as frequency vs. period: a *maximum* frequency corresponds to a *minimum* period, and vice versa. So `min_rate_dt` (the smallest allowed rate) is enforced by the *largest* interval — it's the heartbeat ceiling, firing at most this rarely. `max_rate_dt` (the largest allowed rate) is enforced by the *smallest* interval — it's the rate limiter floor, firing at most this often.
+### Patterns
 
-When only one of the two is set and it conflicts with the other's default, the other follows it: `min_rate_dt: 2` alone sets `max_rate_dt` to 1, `max_rate_dt: 7200` alone sets `min_rate_dt` to 14400.
+- A pattern filters the entities, of any domain, whose value is a number. One without a value at startup gets its filtered entity once it has a number. With `attribute`, it filters the entities that have this attribute.
+- When an entity matches several patterns, the first in the list applies, for its state and for each attribute.
+- Each pattern creates 100 filtered entities at most.
 
-`min_rate_dt` ensures the value is published again at least this often while the source is not silent, even when the signal remains stable; Home Assistant records it only if it has changed.
-`max_rate_dt` is a last line of defense against flooding the Recorder and should almost never be reached with the adaptive deadband — a publish it blocks once σ has settled is logged (at debug level). With a fixed `deadband` (including `0`) it is the normal rate limiter, and blocked publishes are not logged.
+### When a source disappears
 
-A `total_increasing` source (a meter) is filtered as a meter: the output never goes down, except when the meter is reset — a value below the source's value before it, or the value published, by more than 10 % of it (of its size, for a negative value) plus 10 steps of the output's rounding (`round`, or the decimals derived from the deadband), at most 1 in the source's unit. The 10 % is Home Assistant's rule for its statistics; the value published too, so that a meter going down in several smaller steps is seen as well; the 10 steps, so that a value near zero written with more decimals than before — 0.2, then 0.17 — is not taken for a reset. The output then starts again from the new value. A smaller dip is held: the output stays where it is until the meter passes it again.
+- **Found by a pattern:** its filtered entity is kept at the first start of Home Assistant without the source, shown *no longer provided by the integration*, and removed at the next restart if the source is still missing. A source that is only late gets its filtered entity back as it was.
+- **Named in `sensors:`:** its filtered entity stays as long as the entry does. Once you remove the entry, it goes the same way, at the second restart.
+- **The whole `lowpass_dt:` section removed:** all the filtered entities are removed at once.
 
-`silence` controls what value is published after the filter converges during silence. Use `zero` for sensors where silence means the device is off (power, current...) and the source failed to transmit that final zero: the filter then holds 0, and when the source resumes the output rises from 0. Use `unknown` when the value during silence is genuinely indeterminate: when the source resumes, the output starts again from the value it fell silent on. For `total` and `total_increasing` sensors this parameter has low effect: `zero` shows *unknown*, never 0 (Home Assistant's statistics would take a 0 for a reset of the counter), and the end-of-silence marker is omitted so HA interpolates diagonally, which correctly reflects ongoing accumulation.
+### Why `max_rate_dt` is smaller than `min_rate_dt`
+
+Both are durations in seconds, named after the *rate* they enforce, and a high rate is a short interval:
+
+- `max_rate_dt`, the highest rate: at least 10 s between two publishes, except [around a silence](#3-rate-limits). It protects the Recorder, and the adaptive deadband almost never reaches it.
+- `min_rate_dt`, the lowest rate: a publish at least every hour while the source is not silent, even if the value is stable. Home Assistant records it only if it has changed.
+
+So `max_rate_dt` must be smaller than `min_rate_dt`. If it is not, both take their defaults, with a warning. If you set only one, the other follows when needed: `min_rate_dt: 2` alone sets `max_rate_dt` to 1, `max_rate_dt: 7200` alone sets `min_rate_dt` to 14400.
+
+### Angles
+
+359° and 1° average to 0°, not 180°: an angle is averaged around the circle, as in Home Assistant's statistics.
+
+- **Automatic (default):** a source in `°`, or with the state class `measurement_angle`, is an angle with a period of 360. Not one in `°` whose name says it is no direction (`elevation`, `altitude`, `zenith`, `inclination`, `latitude`).
+- **`circular: false`:** never an angle.
+- **`circular: 360`, `circular: 2pi`…:** an angle with that period.
+
+A `total_increasing` source is never an angle. The values are the same as those of the `circular` option of [history-explorer-card](https://github.com/Cook23/history-explorer-card).
+
+### Meters
+
+The filtered value of a meter (state class `total_increasing`) never goes down, except when the meter is reset; it then starts again from the new value. A small dip is held: the filtered value waits until the meter passes it again.
+
+A reset is a drop of more than 10 % — Home Assistant's rule for its statistics — plus 10 steps of the rounding, at most 1 in the source's unit: 0.2 then 0.17 is not a reset. The drop is measured from the source's previous value and from the published one, so a meter going down in several small steps is seen as reset too.
+
+### During a silence
+
+Once the source stops publishing and the output has reached its last value, `silence` chooses what is shown:
+
+- **`last` (default; `none` is the same):** the last value.
+- **`zero` (or `0`):** 0, for a source that says nothing once its device is off (power, current…). When it resumes, the output rises from 0.
+- **`unknown`:** *unknown*, when nothing can be said of the value. When the source resumes, the output starts again from the last value.
+
+On a meter (`total`, `total_increasing`), `zero` shows *unknown*: Home Assistant's statistics would take a 0 for a reset.
 
 ### Deadband parameters in practice
 
-There are two mutually exclusive ways to control the deadband:
-
-- **Fixed** — set `deadband` to a number in the source's own unit. For example, `deadband: 5` on a power sensor (W) means the filtered output only republishes once it has moved by at least 5 W from the last published value (see the integral correction rule above for the slow-drift exception). Once `deadband` is set, `deadband_tau_sigma` and `deadband_k_sigma` are ignored.
-- **Adaptive (default)** — leave `deadband` unset. The integration estimates the variability (σ) of the filtered output with a moving average whose time constant grows up to `deadband_tau_sigma` seconds, and sets the effective deadband to `deadband_k_sigma × σ`. This is what "self-tuning" means in practice: a sensor whose system varies a lot gets a wider deadband automatically, a quiet one a narrower one, without you measuring anything by hand.
+Set `deadband` (fixed), or leave it unset (adaptive) and adjust `deadband_tau_sigma` and `deadband_k_sigma` if needed — see [Fine-Tuning](#2-the-deadband-what-gets-written).
 
 #### Large steps
 
 σ includes every real movement within `deadband_tau_sigma`, steps included — by design, since that is what sets what the system usually does. Right after a large step, the deadband is therefore wider for a while: the next change is written a little later (within about 2 × `tau` in the power tests), and the integral correction still lets a lasting deviation through. If a source switches between levels often and you want each switch written sooner, lower `deadband_k_sigma` (1.5), or set a fixed `deadband` in the source's unit.
 
 ```yaml
-# Fixed deadband: republish only on a change of at least 5 W
 lowpass_dt:
   sensors:
+    # Fixed deadband: a change of 5 W is published at once, a smaller one only if it lasts
     - source: sensor.oven_power_raw
       tau: 30
       deadband: 5
 
-# Adaptive deadband, tuned to follow sooner a change in what the system usually does
-# (useful when the amplitude of its variations itself changes a lot over the day)
-lowpass_dt:
-  sensors:
+    # Adaptive deadband, quicker to follow a change in what the system usually does
     - source: sensor.wind_speed_raw
       tau: 20
       deadband_tau_sigma: 600     # estimate σ over 10 minutes
       deadband_k_sigma: 1.5       # more sensitive than the 2.0 default
 
-# Frequent large steps (battery power), each one wanted at once:
-# no deadband, tau alone smooths
-lowpass_dt:
-  sensors:
+    # Frequent large steps (battery power), each one wanted at once: no deadband
     - source: sensor.battery_power_raw
       tau: 5
       deadband: 0
 
-# Fixed rounding to 1 decimal, regardless of the deadband
-lowpass_dt:
-  sensors:
+    # One decimal, whatever the deadband
     - source: sensor.room_temperature_raw
       tau: 300
       round: 1
@@ -472,7 +507,8 @@ Event-driven, no polling. How the code is organized, and where a change goes: [A
 - No ConfigFlow UI yet
 - Not reviewed for HA Core inclusion
 - Experimental default tuning
-- Both the adaptive deadband and silence detection are learned from EMA statistics, and both have limits. On the value side, σ includes real movement by design, so a large step widens the deadband for a while — see [Large steps](#large-steps). On the timing side, a source publishing near Home Assistant's practical update ceiling with a short `tau` can make the silence threshold very tight — see the note under [Silence detection](#-silence-detection). There is currently no dedicated option to bypass silence detection the way `deadband: 0` bypasses the adaptive deadband.
+- After a large step, the adaptive deadband is wider for a while — see [Large steps](#large-steps)
+- A source publishing about every second with a short `tau` can be taken for silent — see [Silence detection](#-silence-detection). No option turns this detection off
 - Other edge cases may exist
 
 ---
