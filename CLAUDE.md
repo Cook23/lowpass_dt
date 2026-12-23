@@ -65,6 +65,17 @@ Tests: see `tests/README.md`.
   held, the output never goes down otherwise. (A deadband so wide that the decimals fall to
   0 is a problem of its own, not the reset's.)
 
+## Fixing is not removing — set by the user, not negotiable
+
+- **Fixing a feature is never removing it**, even when the docs are not clear about it: an
+  imperfect feature that works is completed, not taken away. What the code does for the user
+  counts, not the docs' wording alone. (December 2026: patterns on `input_number.*` worked from
+  the first change of a source; they were wrongly cut down to sensors instead of being made to
+  work from the start.)
+- **A breaking change is always to be avoided, and must be accepted by the user in person**, told
+  beforehand and plainly what stops working and for whom — a "yes" given without that
+  information is not an acceptance.
+
 ## Versions (same rules as history-explorer-card) — set by the user, not negotiable
 
 - **A release publishes the merged files as they are.** The user releases the line's branch,
