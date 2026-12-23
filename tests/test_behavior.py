@@ -23,7 +23,7 @@ import random
 from datetime import timedelta
 
 import pytest
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
@@ -186,6 +186,7 @@ async def simulate(hass, freezer, samples, options, t_end):
 
     stored = []
 
+    @callback      # (else run in worker threads: the events in any order)
     def _listener(event):
         if event.data["entity_id"] == OUT and event.data["new_state"] is not None:
             try:

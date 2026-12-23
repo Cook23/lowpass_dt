@@ -4,7 +4,7 @@ import threading
 from datetime import timedelta
 
 import pytest
-from homeassistant.core import HomeAssistant, State
+from homeassistant.core import HomeAssistant, State, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import (
@@ -80,6 +80,7 @@ def recorded(hass, entity_id):
     """Collect every state written for entity_id (what the Recorder would store)."""
     states = []
 
+    @callback      # (else run in worker threads: the events in any order)
     def _listener(event):
         if event.data["entity_id"] == entity_id and event.data["new_state"] is not None:
             states.append(event.data["new_state"].state)
