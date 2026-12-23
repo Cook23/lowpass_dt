@@ -13,40 +13,9 @@
 
 ---
 
-## 🎯 Objective
+## 🎯 Why This Exists
 
-This integration exists to:
-
-**Keep only what is significant in your measurements and discard the rest.**
-
-It is designed to:
-
-- Prevent unnecessary state updates
-- Avoid flooding the Recorder database
-- Handle sensors that:
-  - Publish whenever they want
-  - Stop publishing without warning
-  - Resume at random intervals
-- Cover dozens of sensors in one line, without tuning each one
-- Learn by itself how each sensor behaves
-- Keep the real variations of the measurement
-- Avoid false frozen values during silence
-
----
-
-## ❗ Why This Exists
-
-Home Assistant already provides filters, a low-pass filter among them: it smooths a measurement to remove its noise.
-
-However:
-
-- A low-pass filter assumes regular sampling: one value every second, for example. Home Assistant's does too.
-- A Home Assistant sensor is not regular: it sends a value when something changes, whenever it wants, and sometimes nothing for hours.
-- So Home Assistant's low-pass filter cannot work, by its very concept: it counts the values it receives, not the time that passes. The same measurement is smoothed a lot or hardly at all, depending on how often the sensor sends.
-- During a silence, it receives nothing, so it computes nothing: its output freezes wherever it was. If a heater was warming up when its power sensor stopped, the filtered power stays stuck halfway.
-- These frozen values are wrong, and they are recorded.
-
-This component does its best to give the result an honest low-pass filter would give if your sensors were read at a regular pace.
+Home Assistant's low-pass filter assumes regular sampling. Real sensors publish whenever they want, and sometimes go silent, so it cannot work. Typically, a power drops to 0 and its sensor goes silent: the output of Home Assistant's filter stays stuck well above 0. Lowpass DT's output reaches the real value, even during a silence. Lowpass DT is also designed to avoid flooding the Recorder, by keeping only what is significant and discarding the rest.
 
 ---
 
@@ -63,7 +32,6 @@ See [CHANGELOG.md](https://github.com/Cook23/lowpass_dt/blob/v1.4-dev/CHANGELOG.
 
 ## 📑 Table of contents
 
-- [Objective](#-objective)
 - [Why This Exists](#-why-this-exists)
 - [Version highlights](#-version-highlights)
 - [Install](#-install)
