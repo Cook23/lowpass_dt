@@ -25,6 +25,7 @@ The CI runs the suite on all five; the three "Recreate entity IDs" tests are ski
 | `test_patterns.py` | `patterns`: startup scan, dynamic creation, cleanup, recursion guard, reload |
 | `test_entity_id.py` | entity_id never derived from the friendly name, on every asynchronous path |
 | `test_device.py` | the link to the source's device and the name within it, on every asynchronous path; no creation loop |
+| `test_no_loop.py` | the widest patterns (`*`), on every domain and on attributes: no creation loop, even with an entity_id made from the friendly name |
 | `test_attributes.py` | an attribute or a sub-attribute as the source: value, unit, device and state class, angles (one test skipped on Home Assistant versions without the `wind_direction` device class) |
 | `test_behavior.py` | the filter as a whole, in the normal regime (tau at least 10 source periods: first order, few writes, a natural curve redrawn by straight lines or splines) and when the source slows down beyond tau (a sound output); `-s` prints the measures |
 
