@@ -6,6 +6,14 @@ This changelog starts at **v1.3.14** — earlier versions were not tracked, exce
 
 ---
 
+## v1.4.11
+
+### Fixed
+
+- **A meter's filtered value could go down once after a reset.** When the source jumped up and fell back before the output had followed, nothing lower was published for that reset, and the next small dip was let through instead of being held.
+- **A pattern on another domain than `sensor`** (`input_number.*`) got its filtered entities only at the first change of each source after a start: they are now there from the start, as for sensors.
+- **`max_rate_dt` not below `min_rate_dt`, one given under `lowpass_dt:` and the other in an entry:** both went back to their defaults with no message. It is now reported, as within one entry.
+
 ## v1.4.10
 
 ### Added — options for every entry

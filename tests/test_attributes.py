@@ -6,10 +6,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from custom_components.lowpass_dt.attributes import (
+    attribute_at,
     attribute_label,
     attribute_value,
     derive_device_class,
     derived_attributes,
+    is_circular_attribute,
 )
 
 from .conftest import setup_lowpass
@@ -354,3 +356,23 @@ async def test_attribute_name_keeps_the_attribute_on_a_device(hass: HomeAssistan
     hass.states.async_set("climate.salon", "heat", {"friendly_name": friendly, "current_temperature": 20.1})
     await setup_lowpass(hass, sensors=[{"source": "climate.salon.current_temperature"}])
     assert hass.states.get("sensor.lp_salon_current_temperature").attributes["friendly_name"] == expected
+
+
+def test_no_value_at_a_path_that_does_not_exist():
+    attrs = {"forecast": [{"temperature": 12}], "a": {"b": 1}}
+    for path in ("forecast.1.temperature", "forecast.x", "a.c", "a.b.c", "none"):
+        assert attribute_at(attrs, path) is None
+
+
+def test_an_x_unit_attribute_has_no_unit():
+    assert "unit_of_measurement" not in _derived("sensor.x", "level_unit", {"level_unit": "3", "level": 2})
+
+
+@pytest.mark.parametrize("name, expected", [("soil_moisture", "moisture"), ("humidity", "humidity"), ("battery_level", "battery"), ("power_factor", "power_factor"), ("fan_level", None)])
+def test_percent_named_by_the_attribute(name, expected):
+    assert derive_device_class("sensor", name, "%") == expected
+
+
+@pytest.mark.parametrize("name", ["wind_bearing", "wind_direction", "azimuth", "heading", "yaw", "wind_dir"])
+def test_directions_are_circular(name):
+    assert is_circular_attribute(name)

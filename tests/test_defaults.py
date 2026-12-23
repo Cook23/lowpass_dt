@@ -2,6 +2,8 @@
 give its own."""
 import logging
 
+import pytest
+
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
 from homeassistant.core import HomeAssistant
 
@@ -118,3 +120,16 @@ async def test_global_min_max_rate_checked_together_with_the_entry_s(hass: HomeA
     await setup_lowpass(hass, sensors=[{"source": "sensor.a", "min_rate_dt": 600}], max_rate_dt=30)
     cfg = entity(hass, "sensor.lp_a").cfg
     assert (cfg.max_rate_dt, cfg.min_rate_dt) == (30, 600)
+
+
+@pytest.mark.parametrize("own, other", [({"min_rate_dt": 20}, {"max_rate_dt": 30}), ({"max_rate_dt": 30}, {"min_rate_dt": 20})])
+@pytest.mark.parametrize("kind", ["sensors", "patterns"])
+async def test_rates_at_odds_between_an_entry_and_the_global_options(hass: HomeAssistant, caplog, own, other, kind):
+    """max_rate_dt not below min_rate_dt: the defaults, reported once, as within one entry."""
+    hass.states.async_set("sensor.a", "1", ATTRS)
+    key = "source" if kind == "sensors" else "match"
+    with caplog.at_level(logging.WARNING):
+        await setup_lowpass(hass, **{kind: [{key: "sensor.a", **own}]}, **other)
+    cfg = entity(hass, "sensor.lp_a").cfg
+    assert (cfg.max_rate_dt, cfg.min_rate_dt) == (10, 3600)
+    assert caplog.text.count("Invalid max_rate_dt=30 >= min_rate_dt=20") == 1

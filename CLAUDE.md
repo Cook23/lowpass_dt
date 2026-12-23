@@ -2,8 +2,8 @@
 
 Home Assistant custom integration (HACS): a time-aware low-pass filter for sensors.
 Code in `custom_components/lowpass_dt/`, organized as described in `ARCHITECTURE.md` (keep it
-up to date). User-facing changes go in `CHANGELOG.md`; the README "Version highlights" lists
-new features only, never bug fixes.
+up to date). User-facing changes go in `CHANGELOG.md`; what goes in the README and its
+"Version highlights": see *A README is not a changelog* below.
 
 Two lines are maintained: `v1.4-dev` (1.4, the current version, out of beta since 1.4.4,
 the repository's default branch) and `v1.3-legacy` (1.3.x, the former `main`, fixes only).
@@ -46,7 +46,8 @@ Tests: see `tests/README.md`.
 - Decided by the user (November 2026, review of 1.4.3), not to be raised again:
   - Two `sensors:` entries on the same source: two filters when their `name`s differ;
     otherwise a warning, the first kept. Two entries giving the same entity from different
-    sources (`sensor.x`, `input_number.x`): a `unique_id` is required, else a warning.
+    sources (`sensor.x`, `input_number.x`): a `name` of its own or a `unique_id` is required,
+    else a warning.
   - `silence: zero` means the device is off: the filter holds 0 and rises from 0 at the
     resume. On a counter (`total`, `total_increasing`) `zero` shows unknown, never 0
     (documented as is).
@@ -63,6 +64,29 @@ Tests: see `tests/README.md`.
   source's value before and against the value published (a drop in steps). A smaller dip is
   held, the output never goes down otherwise. (A deadband so wide that the decimals fall to
   0 is a problem of its own, not the reset's.)
+
+## A README is not a changelog — set by the user, not negotiable (the card's rule, here too)
+
+- **README.md: how to use the integration as it is**, for a user: what an option does and when to
+  use it, not how the code does it. Never what changed nor what it was before.
+- **"Version highlights": when each important feature appeared, usable** — "oh, that's new, I must
+  try it". One short line per feature, at the one version where it could first be used. Never a
+  fix, a refinement, an extension of a feature already there, a beta's end, tests; a version of
+  those only has no line. Only the versions of its own branch (1.4 here).
+- **CHANGELOG.md: everything that changes, version by version.**
+- Before adding a highlight: does it bring an important feature that wasn't usable before? If
+  not, no line.
+
+## Fixing is not removing — set by the user, not negotiable
+
+- **Fixing a feature is never removing it**, even when the docs are not clear about it: an
+  imperfect feature that works is completed, not taken away. What the code does for the user
+  counts, not the docs' wording alone. (December 2026: patterns on `input_number.*` worked from
+  the first change of a source; they were wrongly cut down to sensors instead of being made to
+  work from the start.)
+- **A breaking change is always to be avoided, and must be accepted by the user in person**, told
+  beforehand and plainly what stops working and for whom — a "yes" given without that
+  information is not an acceptance.
 
 ## Versions (same rules as history-explorer-card) — set by the user, not negotiable
 
@@ -111,7 +135,7 @@ Rule set by the user: each session manages its own repository's code. A session 
 modifies the other repository's code. A code change needed on the other side is passed to
 that session (or to the user), not made from here.
 
-Card files: in 1.1 (branch `v1.1-legacy`) both functions below are in `src/history-explorer-card.js`;
+Card files: in 1.1 (branch `v1.1-legacy`) the functions of rules 1 and 2 are in `src/history-explorer-card.js`;
 in 1.2 (branch `v1.2-dev`) they are in `src/card-datasets.js`.
 
 The card's session cannot send messages to this one (its `send_message` tool is missing).
@@ -122,7 +146,7 @@ Explorer"), or the user pastes them here.
 
 | here | card |
 |---|---|
-| `config.py` (parsing), `sensor.py` `_resolve_auto_circular` (auto-detection) | `_circularPeriod` |
+| `config.py` (parsing), `sensor.py` `_resolve_auto_circular` (auto-detection) | 1.1: `_circularPeriod`; 1.2: `history-options.js` `OPTION_VALUES.circular` (parsing), `card-datasets.js` `circularPeriodOf` (auto-detection) |
 
 - absent / `null` / `none` (trimmed, any case): automatic — state class `measurement_angle`,
   or a unit of exactly `°` (not `°C`/`°F`), gives a period of 360; a unit of `°` not when the
@@ -172,7 +196,7 @@ Review of the silence detection (October 2026), decided by the user:
 
 | here | card (1.2 only) |
 |---|---|
-| `attributes.py` `attribute_value`, `_attribute_unit`, `is_circular_attribute`; `sensor.py` `_resolve_auto_circular` | `src/history-series.js` `attributeValue`, `_seriesValue`, `attributeUnitOf`, `isDirectionAttribute`; `src/card-datasets.js` `_circularPeriod` |
+| `attributes.py` `attribute_value`, `_attribute_unit`, `is_circular_attribute`; `sensor.py` `_resolve_auto_circular` | `src/history-series.js` `attributeValue`, `_seriesValue`, `attributeUnitOf`, `isDirectionAttribute`; `src/card-datasets.js` `circularPeriodOf` |
 
 Common rule: the unit is the one the value gives (`12.5 °C`, comma decimal accepted), else
 the weather table (`*_unit` attributes; `wind_bearing` in `°`, which Home Assistant gives

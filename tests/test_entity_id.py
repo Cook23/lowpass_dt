@@ -5,7 +5,7 @@ known, friendly name arriving later, pattern creation at startup and at runtime,
 and the UI's "Recreate entity IDs"."""
 import pytest
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 
 from .conftest import setup_lowpass
@@ -22,6 +22,7 @@ def watch_registry(hass):
     """Records (action, entity_id, old_entity_id) for every lowpass_dt registry event."""
     events = []
 
+    @callback      # (else run in worker threads: the events in any order)
     def _listener(event):
         eid = event.data["entity_id"]
         entry = er.async_get(hass).async_get(eid)

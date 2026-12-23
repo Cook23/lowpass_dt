@@ -1,1 +1,4 @@
 pytest-homeassistant-custom-component==0.13.371
+
+# (the version Home Assistant 2026.10 pins: 10 breaks the plugin)
+habluetooth==7.1.2
