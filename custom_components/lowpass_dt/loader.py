@@ -411,7 +411,10 @@ async def async_setup_entry_loader(
             if _is_own(new_eid):
                 return
 
+            # (as the startup scan: sensors, or for an attribute, entities of every domain)
             attribute = _pattern_attribute(p)
+            if not attribute and not new_eid.startswith("sensor."):
+                continue
             key = cfg_key(new_eid, attribute)
             if key in seen_keys:
                 continue

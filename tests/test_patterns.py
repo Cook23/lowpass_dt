@@ -626,12 +626,14 @@ async def test_sources_of_two_domains_with_a_name(hass: HomeAssistant, caplog):
     assert "same filtered entity" not in caplog.text
 
 
-@pytest.mark.xfail(strict=True, reason="the scan looks at sensors only, a change at every domain")
-async def test_pattern_treats_a_domain_alike_at_the_start_and_later(hass: HomeAssistant):
-    """input_number.*, without attribute: filtered at the start and at a change, or neither."""
+@pytest.mark.parametrize("match", ["input_number.*", "*"])
+async def test_pattern_without_attribute_filters_sensors_only(hass: HomeAssistant, match):
+    """At the start and at a change alike."""
     hass.states.async_set("input_number.x", "20", {})
-    await setup_lowpass(hass, patterns=[{"match": "input_number.*"}])
-    at_start = lowpass_ids(hass)
+    hass.states.async_set("sensor.a", "20", ATTRS)
+    await setup_lowpass(hass, patterns=[{"match": match}])
+    expected = ["sensor.lp_a"] if match == "*" else []
+    assert lowpass_ids(hass) == expected
     hass.states.async_set("input_number.x", "21", {})
     await hass.async_block_till_done()
-    assert lowpass_ids(hass) == at_start
+    assert lowpass_ids(hass) == expected
