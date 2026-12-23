@@ -1000,7 +1000,6 @@ async def test_unloaded_during_a_silence_leaves_no_timer(hass: HomeAssistant, cl
     assert (inj.unsub_injection, inj.unsub_silence, inj.unsub_track) == (None, None, None)
 
 
-@pytest.mark.xfail(strict=True, reason="a reset whose first value is not below the published one leaves reset_pending set: the next dip is let through")
 async def test_total_increasing_dip_held_after_a_reset_never_published_lower(hass: HomeAssistant, clock, registered):
     """The meter jumps to 100, back to 50 (a reset) while the output is still at 5: nothing
     lower to accept. The dip to 47 after it (under 10 %) is a dip: held."""

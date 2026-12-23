@@ -318,7 +318,13 @@ class Publisher:
         s = self.sensor
         prev = s.native_value
 
-        if s.state_class != "total_increasing" or prev is None or reported >= prev:
+        if s.state_class != "total_increasing" or prev is None:
+            return False
+
+        if reported >= prev:
+            # (a reset leaving the output above what is published — the source had jumped, the
+            # output had not followed yet: nothing lower to accept, nor at the next dip)
+            self.reset_pending = False
             return False
 
         if self.reset_pending:
