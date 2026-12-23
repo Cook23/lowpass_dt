@@ -9,7 +9,7 @@
 
 > ⚠️ **Back up Home Assistant before installing.**
 
-*Developed with Claude Code, which modifies, reviews and tests the integration, and runs its automated tests against a real Home Assistant core.*
+*Developed with Claude Code.*
 
 ---
 
