@@ -1,7 +1,7 @@
 """Source state parsing and output rounding helpers."""
 import pytest
 
-from custom_components.lowpass_dt.config import parse_state
+from custom_components.lowpass_dt.config import parse_number, parse_state
 from custom_components.lowpass_dt.publisher import _update_decimals
 
 
@@ -66,3 +66,20 @@ def test_first_decimals_equal_steady_state(deadband):
 def test_decimals_hysteresis_keeps_value_inside_band():
     d = _steady(0.05)
     assert _update_decimals(0.06, d) == d
+
+
+def test_decimals_without_a_deadband():
+    """deadband: 0 — two decimals; and never more than six."""
+    assert _update_decimals(0, None) == 2
+    assert _update_decimals(1e-9, None) == 6
+    assert _update_decimals(1e-9, 6) == 6
+
+
+@pytest.mark.parametrize("raw", [True, None, [1], {"a": 1}])
+def test_parse_number_rejects_what_is_not_text_nor_a_number(raw):
+    assert parse_number(raw) == (None, None)
+
+
+def test_decimal_comma_with_a_unit_in_an_attribute_only():
+    assert parse_number("12,5 %", attribute=True) == (12.5, "%")
+    assert parse_number("12,5 %") == (None, None)

@@ -148,3 +148,43 @@ async def test_config_schema_passes_options_through(hass):
     assert CONFIG_SCHEMA({"lowpass_dt": None}) == {"lowpass_dt": None}
     with pytest.raises(Exception):
         CONFIG_SCHEMA({"lowpass_dt": ["not", "a", "mapping"]})
+
+
+# ------------------------------------------------------------------ text options
+
+
+@pytest.mark.parametrize("key, default", [("prefix", "lp_"), ("suffix", "(Filtered)")])
+@pytest.mark.parametrize("raw", [12, None, ["x"]])
+def test_prefix_and_suffix_must_be_text(key, default, raw, caplog):
+    assert getattr(cfg(**{key: raw}), key) == default
+    assert f"Invalid {key}=" in caplog.text
+
+
+@pytest.mark.parametrize("raw", ["", "  ", 12])
+def test_invalid_unique_id_is_ignored_with_a_warning(raw, caplog):
+    assert cfg(unique_id=raw).unique_id is None
+    assert "Invalid unique_id=" in caplog.text
+
+
+def test_prefix_and_suffix_beside_a_name_are_reported(caplog):
+    cfg(name="X", prefix="p_", suffix="(s)")
+    assert "Ignoring prefix=" in caplog.text and "Ignoring suffix=" in caplog.text
+
+
+@pytest.mark.parametrize("raw", ["", " ", 3])
+def test_invalid_attribute_filters_the_state_with_a_warning(raw, caplog):
+    assert cfg(attribute=raw).attribute is None
+    assert "Invalid attribute=" in caplog.text
+
+
+def test_attribute_wins_over_the_one_written_after_the_entity_id(caplog):
+    c = build_cfg({"attribute": "humidity"}, source="climate.salon.temperature")
+    assert (c.source, c.attribute) == ("climate.salon", "humidity")
+    assert "names attribute 'temperature'" in caplog.text
+
+
+@pytest.mark.parametrize("raw", [0, -1])
+def test_max_rate_dt_zero_is_no_limit_a_negative_one_is_invalid(raw, caplog):
+    c = cfg(max_rate_dt=raw)
+    assert c.max_rate_dt == (0 if raw == 0 else 10)
+    assert ("Invalid max_rate_dt" in caplog.text) == (raw < 0)

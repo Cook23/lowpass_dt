@@ -555,3 +555,83 @@ async def test_broad_pattern_over_a_source_on_a_device(hass: HomeAssistant):
     assert lowpass_ids(hass) == ["sensor.lp_villeveyrac_pressure"]
     assert reg.async_get("sensor.lp_villeveyrac_pressure").device_id == device.id
     assert hass.states.get("sensor.lp_villeveyrac_pressure").attributes["friendly_name"] == "Météo-France Pression (Filtered)"
+
+
+# ------------------------------------------------------------------ invalid items
+
+
+@pytest.mark.parametrize("item", ["sensor.a", {}, {"source": 3}, {"source": "a"}])
+async def test_invalid_sensor_item_is_skipped_with_a_warning(hass: HomeAssistant, caplog, item):
+    hass.states.async_set("sensor.b", "10", ATTRS)
+    await setup_lowpass(hass, sensors=[item, {"source": "sensor.b"}])
+    assert lowpass_ids(hass) == ["sensor.lp_b"]
+    assert "sensors[]: invalid" in caplog.text
+
+
+@pytest.mark.parametrize("item", ["sensor.*", {}, {"match": 3}, {"match": ""}])
+async def test_invalid_pattern_item_is_skipped_with_a_warning(hass: HomeAssistant, caplog, item):
+    hass.states.async_set("sensor.b", "10", ATTRS)
+    await setup_lowpass(hass, patterns=[item, {"match": "sensor.b"}])
+    assert lowpass_ids(hass) == ["sensor.lp_b"]
+    assert "patterns[]: invalid" in caplog.text
+
+
+# ------------------------------------------------------------------ which pattern, when
+
+
+@pytest.mark.parametrize("at_start", [True, False])
+async def test_first_matching_pattern_applies(hass: HomeAssistant, at_start):
+    """At the start and for a source appearing later alike."""
+    if at_start:
+        hass.states.async_set("sensor.power_a", "10", ATTRS)
+    await setup_lowpass(hass, patterns=[{"match": "sensor.power_*", "tau": 30}, {"match": "sensor.*", "tau": 600}])
+    if not at_start:
+        hass.states.async_set("sensor.power_a", "10", ATTRS)
+        await hass.async_block_till_done()
+    assert lowpass_ids(hass) == ["sensor.lp_power_a"]
+    assert hass.data["entity_components"]["sensor"].get_entity("sensor.lp_power_a").cfg.tau == 30
+
+
+@pytest.mark.parametrize("at_start", [True, False])
+async def test_explicit_entry_wins_over_a_pattern(hass: HomeAssistant, at_start):
+    if at_start:
+        hass.states.async_set("sensor.a", "10", ATTRS)
+    await setup_lowpass(hass, sensors=[{"source": "sensor.a", "tau": 30}], patterns=[{"match": "sensor.*", "tau": 600}])
+    hass.states.async_set("sensor.a", "11", ATTRS)
+    await hass.async_block_till_done()
+    assert lowpass_ids(hass) == ["sensor.lp_a"]
+    assert hass.data["entity_components"]["sensor"].get_entity("sensor.lp_a").cfg.tau == 30
+
+
+async def test_loaded_while_home_assistant_starts(hass: HomeAssistant):
+    """The explicit entries at once; the patterns only once Home Assistant has started, even
+    for a source that changes before."""
+    hass.set_state(CoreState.starting)
+    hass.states.async_set("sensor.a", "10", ATTRS)
+    hass.states.async_set("sensor.b", "10", ATTRS)
+    await setup_lowpass(hass, sensors=[{"source": "sensor.a"}], patterns=[{"match": "sensor.b"}])
+    hass.states.async_set("sensor.b", "11", ATTRS)
+    await hass.async_block_till_done()
+    assert lowpass_ids(hass) == ["sensor.lp_a"]
+    hass.set_state(CoreState.running)
+    await start(hass)
+    assert lowpass_ids(hass) == ["sensor.lp_a", "sensor.lp_b"]
+
+
+async def test_sources_of_two_domains_with_a_name(hass: HomeAssistant, caplog):
+    hass.states.async_set("sensor.x", "10", ATTRS)
+    hass.states.async_set("input_number.x", "20", {})
+    await setup_lowpass(hass, sensors=[{"source": "sensor.x"}, {"source": "input_number.x", "name": "Other"}])
+    assert lowpass_ids(hass) == ["sensor.lp_x", "sensor.other"]
+    assert "same filtered entity" not in caplog.text
+
+
+@pytest.mark.xfail(strict=True, reason="the scan looks at sensors only, a change at every domain")
+async def test_pattern_treats_a_domain_alike_at_the_start_and_later(hass: HomeAssistant):
+    """input_number.*, without attribute: filtered at the start and at a change, or neither."""
+    hass.states.async_set("input_number.x", "20", {})
+    await setup_lowpass(hass, patterns=[{"match": "input_number.*"}])
+    at_start = lowpass_ids(hass)
+    hass.states.async_set("input_number.x", "21", {})
+    await hass.async_block_till_done()
+    assert lowpass_ids(hass) == at_start

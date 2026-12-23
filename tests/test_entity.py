@@ -49,7 +49,7 @@ def clock(hass, freezer):
 @pytest.fixture
 def registered(hass):
     """The filtered entity as it is after the first restart: already in the entity
-    registry under its final entity_id (see test_new_entity_loses_silence_detection)."""
+    registry under its final entity_id."""
     er.async_get(hass).async_get_or_create("sensor", "lowpass_dt", "lowpass_dt::lp_src", suggested_object_id="lp_src")
 
 
@@ -903,3 +903,110 @@ async def test_angle_detected_while_running(hass: HomeAssistant, clock):
     await feed(hass, clock, [(10 * k, 10 if k % 2 else 350) for k in range(3, 200)], {"unit_of_measurement": "°", "state_class": "measurement"})
     y = float(hass.states.get(OUT).state)
     assert min(y, 360 - y) < 20
+
+
+# ------------------------------------------------------------------ rates and precision
+
+
+async def test_max_rate_dt_zero_writes_every_value(hass: HomeAssistant, clock, registered):
+    hass.states.async_set(SRC, "0", ATTRS)
+    await setup_lowpass(hass, sensors=[{"source": SRC, "tau": 5, "deadband": 0, "max_rate_dt": 0, "round": 4}])
+    await feed(hass, clock, [(1, 0)])
+    out = recorded(hass, OUT)
+    await feed(hass, clock, [(t, 100 + t) for t in range(2, 10)])
+    assert len(set(out)) >= 7
+
+
+async def test_deadband_zero_without_round_keeps_two_decimals(hass: HomeAssistant, clock, registered):
+    hass.states.async_set(SRC, "0.123456", ATTRS)
+    await setup_lowpass(hass, sensors=[{"source": SRC, "tau": 30, "deadband": 0, "max_rate_dt": 0}])
+    await feed(hass, clock, [(5, 1.123456)])
+    out = recorded(hass, OUT)
+    await feed(hass, clock, [(10, 2.123456), (15, 3.123456), (20, 4.123456)])
+    assert out and all(len(s.partition(".")[2]) <= 2 for s in out)
+
+
+async def test_end_of_a_convergence_passes_max_rate_dt(hass: HomeAssistant, clock, registered):
+    """The last value reached in a silence is written at once, whatever max_rate_dt."""
+    hass.states.async_set(SRC, "0", ATTRS)
+    await setup_lowpass(hass, sensors=[{"source": SRC, "tau": 10, "deadband": 1, "max_rate_dt": 1000, "min_rate_dt": 5000}])
+    await feed(hass, clock, [(t, 0.01 * (t % 2)) for t in range(1, 10)] + [(10, 100)])
+    await clock.run_until(11, 100)
+    assert float(hass.states.get(OUT).state) == 100
+
+
+# ------------------------------------------------------------------ marker, circular, unit
+
+
+@pytest.mark.parametrize("state_class, marked", [("measurement", True), ("total", False)])
+async def test_no_marker_on_a_counter(hass: HomeAssistant, clock, registered, state_class, marked):
+    attrs = {**ATTRS, "state_class": state_class}
+    hass.states.async_set(SRC, "10", attrs)
+    await setup_lowpass(hass, sensors=[{"source": SRC, "tau": 5, "deadband": 0.5, "round": 1}])
+    await feed(hass, clock, [(tick(t), 10 + jitter(t)) for t in range(1, 10)], attrs)
+    await clock.run_until(10, 60)
+    out = recorded(hass, OUT)
+    await feed(hass, clock, [(61, 50)], attrs)
+    assert ("10.01" in out) is marked
+
+
+async def test_no_marker_once_unknown_is_shown(hass: HomeAssistant, clock, registered):
+    hass.states.async_set(SRC, "10", ATTRS)
+    await setup_lowpass(hass, sensors=[{"source": SRC, "tau": 5, "deadband": 0.5, "round": 1, "silence": "unknown"}])
+    await feed(hass, clock, [(tick(t), 10 + jitter(t)) for t in range(1, 10)])
+    await clock.run_until(10, 60)
+    assert hass.states.get(OUT).state == "unknown"
+    out = recorded(hass, OUT)
+    await feed(hass, clock, [(61, 50)])
+    assert "10.01" not in out
+
+
+async def test_circular_turned_off_on_a_total_increasing_source(hass: HomeAssistant, clock, caplog):
+    hass.states.async_set(SRC, "400", {**ATTRS, "state_class": "total_increasing"})
+    await setup_lowpass(hass, sensors=[{"source": SRC, "circular": 360}])
+    assert hass.data["entity_components"]["sensor"].get_entity(OUT).core.period is None
+    assert "Disabling circular mode" in caplog.text
+    assert hass.states.get(OUT).state == "400.0"
+
+
+async def test_circular_value_rounded_to_the_period_is_zero(hass: HomeAssistant, clock):
+    hass.states.async_set(SRC, "10", ATTRS)
+    await setup_lowpass(hass, sensors=[{"source": SRC, "circular": 360, "round": 2}])
+    pub = hass.data["entity_components"]["sensor"].get_entity(OUT).publisher
+    assert pub._round(359.9996, 0.01)[0] == 0
+    assert pub._round(359.99, 0.01)[0] == 359.99
+
+
+async def test_unit_written_in_the_state(hass: HomeAssistant, clock):
+    """A source whose first value, with its unit, comes after the start."""
+    hass.states.async_set(SRC, "unknown", {"friendly_name": "Src"})
+    await setup_lowpass(hass, sensors=[{"source": SRC}])
+    await feed(hass, clock, [(1, "12.5 °")], {"friendly_name": "Src"})
+    st = hass.states.get(OUT)
+    assert (st.state, st.attributes["unit_of_measurement"]) == ("12.5", "°")
+    assert hass.data["entity_components"]["sensor"].get_entity(OUT).core.period == 360
+
+
+async def test_unloaded_during_a_silence_leaves_no_timer(hass: HomeAssistant, clock, registered):
+    hass.states.async_set(SRC, "10", ATTRS)
+    await setup_lowpass(hass, sensors=[{"source": SRC, "tau": 600}])
+    await feed(hass, clock, [(tick(t), 10 + jitter(t)) for t in range(1, 10)] + [(10, 100)])
+    await clock.run_until(11, 20)
+    inj = hass.data["entity_components"]["sensor"].get_entity(OUT).injector
+    assert inj.silent and inj.unsub_injection is not None
+    assert await hass.config_entries.async_unload(hass.config_entries.async_entries("lowpass_dt")[0].entry_id)
+    assert not inj.running
+    assert (inj.unsub_injection, inj.unsub_silence, inj.unsub_track) == (None, None, None)
+
+
+@pytest.mark.xfail(strict=True, reason="a reset whose first value is not below the published one leaves reset_pending set: the next dip is let through")
+async def test_total_increasing_dip_held_after_a_reset_never_published_lower(hass: HomeAssistant, clock, registered):
+    """The meter jumps to 100, back to 50 (a reset) while the output is still at 5: nothing
+    lower to accept. The dip to 47 after it (under 10 %) is a dip: held."""
+    attrs = {"state_class": "total_increasing", "unit_of_measurement": "kWh", "friendly_name": "Src"}
+    hass.states.async_set(SRC, "5", attrs)
+    await setup_lowpass(hass, sensors=[{"source": SRC, "tau": 60, "max_rate_dt": 1, "deadband": 0, "round": 2}])
+    values = [5, 100, 50, 50, 50, 47, 47.01, 47.02, 47.03]
+    out = [float(v) for v in await feed(hass, clock, [(5 * i + 5, v) for i, v in enumerate(values)], attrs)]
+    assert out[4] == 50
+    assert out == sorted(out)
