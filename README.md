@@ -13,36 +13,6 @@
 
 ---
 
-## 📋 Version highlights
-
-See [CHANGELOG.md](https://github.com/Cook23/lowpass_dt/blob/v1.4-dev/CHANGELOG.md) for the detail, version by version.
-
-- **v1.4.10** — Options given once for every entry (`suffix`, `tau`…).
-- **v1.4.9** — The filtered entity shown on its source's device, with its area.
-- **v1.4.4** — Several filters on one source, each with its own `name`.
-- **v1.4.1** — An attribute as the source: a thermostat's temperature, a weather's wind speed.
-
----
-
-## 📑 Table of contents
-
-- [Version highlights](#-version-highlights)
-- [Objective](#-objective)
-- [Why This Exists](#-why-this-exists)
-- [Install](#-install)
-- [Configuration](#-configuration)
-- [Fine-Tuning](#-fine-tuning)
-- [Parameters](#-parameters)
-- [What Makes It Different](#-what-makes-it-different)
-- [Architecture](#-architecture)
-- [Performance](#-performance)
-- [Known Limitations](#-known-limitations)
-- [License](#-license)
-- [Author](#-author)
-- [References](#references)
-
----
-
 ## 🎯 Objective
 
 This integration exists to:
@@ -70,16 +40,47 @@ Home Assistant already provides filters.
 
 However:
 
-- Standard filters are not Δt-aware.
-- Most filters assume regular sampling.
-- During long silences, many filters simply freeze the last value.
+- A low-pass filter assumes regular sampling, and so does Home Assistant's.
+- Home Assistant's sensors are not regular: they publish whenever they want, with outright silences.
+- So its low-pass filter cannot work, by its very concept: it counts readings, not time.
+- During long silences, its output simply freezes.
 - Frozen values are mathematically incorrect.
 - Frozen values pollute the Recorder with incorrect states.
 - No built-in filter properly handles irregular sampling + silence + adaptive deadband.
 
 Home Assistant's own built-in low-pass filter, for instance, has nothing left to react to once its source goes silent — no new events means no further computation, so its output simply stays wherever it was when the source stopped, however far that is from reality (a heater that was ramping up when its power sensor died, for example, stays frozen mid-ramp).
 
-This component does.
+This component does: it is a best attempt to compute what an honest low-pass filter would give on regular sampling.
+
+---
+
+## 📋 Version highlights
+
+See [CHANGELOG.md](https://github.com/Cook23/lowpass_dt/blob/v1.4-dev/CHANGELOG.md) for the detail, version by version.
+
+- **v1.4.10** — Options given once for every entry (`suffix`, `tau`…).
+- **v1.4.9** — The filtered entity shown on its source's device, with its area.
+- **v1.4.4** — Several filters on one source, each with its own `name`.
+- **v1.4.1** — An attribute as the source: a thermostat's temperature, a weather's wind speed.
+
+---
+
+## 📑 Table of contents
+
+- [Objective](#-objective)
+- [Why This Exists](#-why-this-exists)
+- [Version highlights](#-version-highlights)
+- [Install](#-install)
+- [Configuration](#-configuration)
+- [Fine-Tuning](#-fine-tuning)
+- [Parameters](#-parameters)
+- [What Makes It Different](#-what-makes-it-different)
+- [Architecture](#-architecture)
+- [Performance](#-performance)
+- [Known Limitations](#-known-limitations)
+- [License](#-license)
+- [Author](#-author)
+- [References](#references)
 
 ---
 
