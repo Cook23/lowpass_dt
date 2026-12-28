@@ -22,6 +22,7 @@ The CI runs the suite on all five; the three "Recreate entity IDs" tests are ski
 | `test_core.py` | Filter math: ZOH, circular mean, deadband |
 | `test_parsing.py` | Source state parsing, output decimals |
 | `test_entity.py` | The entity in Home Assistant: publishing, silence, marker, circular, total_increasing, restore |
+| `test_range.py` | `min_source`, `max_source`, `over_range_source`: limited as by a template before the filter, unknown as a source unknown; patterns, meters, restarts |
 | `test_patterns.py` | `patterns`: startup scan, dynamic creation, cleanup, recursion guard, reload |
 | `test_entity_id.py` | entity_id never derived from the friendly name, on every asynchronous path |
 | `test_device.py` | the link to the source's device and the name within it, on every asynchronous path; no creation loop |

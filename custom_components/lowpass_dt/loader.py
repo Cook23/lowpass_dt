@@ -23,6 +23,8 @@ from .const import (
     CONF_UNIQUE_ID,
     CONF_MAX_RATE_DT,
     CONF_MIN_RATE_DT,
+    CONF_MIN_SOURCE,
+    CONF_MAX_SOURCE,
     DOMAIN,
     ABSENT_SINCE_RUN,
 )
@@ -35,6 +37,7 @@ from .config import (
     cfg_key,
     make_meta,
     parse_rates,
+    parse_source_range,
     parse_state,
     slugify_name,
 )
@@ -65,12 +68,16 @@ def _with_defaults(item: dict, defaults: dict) -> dict:
     return {**defaults, **item}
 
 
-def _check_rates(item: dict, defaults: dict, source: str) -> None:
-    """One of max_rate_dt and min_rate_dt in the entry, the other under lowpass_dt:. Each was
-    checked on its own: report the two at odds."""
-    for own, other in ((CONF_MAX_RATE_DT, CONF_MIN_RATE_DT), (CONF_MIN_RATE_DT, CONF_MAX_RATE_DT)):
-        if own in item and other not in item and other in defaults:
-            parse_rates({**defaults, **item}, source, _LOGGER.debug, _LOGGER.warning)
+def _check_pairs(item: dict, defaults: dict, source: str) -> None:
+    """One of max_rate_dt and min_rate_dt (of min_source and max_source) in the entry, the
+    other under lowpass_dt:. Each was checked on its own: report the two at odds."""
+    for a, b, parse in (
+        (CONF_MAX_RATE_DT, CONF_MIN_RATE_DT, parse_rates),
+        (CONF_MIN_SOURCE, CONF_MAX_SOURCE, parse_source_range),
+    ):
+        for own, other in ((a, b), (b, a)):
+            if own in item and other not in item and other in defaults:
+                parse({**defaults, **item}, source, _LOGGER.debug, _LOGGER.warning)
 
 
 def _warn_unknown_keys(where: str, item, allowed: set[str]) -> None:
@@ -81,12 +88,12 @@ def _warn_unknown_keys(where: str, item, allowed: set[str]) -> None:
             _LOGGER.warning("%s: unknown key %r ignored.", where, key)
 
 
-def _is_measurement(state, attribute: str | None = None) -> bool:
-    """A state a pattern may filter: numeric. For an attribute: the entity has it, as a
-    number."""
+def _measurement(state, attribute: str | None = None) -> float | None:
+    """The number of a state a pattern may filter, None otherwise. For an attribute: the
+    entity has it, as a number."""
     if attribute:
-        return attribute_value(state.entity_id, attribute, state.attributes)[0] is not None
-    return parse_state(state.state)[0] is not None
+        return attribute_value(state.entity_id, attribute, state.attributes)[0]
+    return parse_state(state.state)[0]
 
 
 def _pattern_attribute(p: dict) -> str | None:
@@ -161,7 +168,7 @@ async def async_setup_entry_loader(
         pat = _validate_pattern_item(p)
         if pat:
             build_cfg(p, source=pat, allow_unique_id=False)
-            _check_rates(p, defaults, pat)
+            _check_pairs(p, defaults, pat)
             patterns.append((_with_defaults(p, defaults), pat))
 
     # ------------------------------------------------------------
@@ -205,7 +212,7 @@ async def async_setup_entry_loader(
             allow_unique_id=True,
         )
         if defaults:
-            _check_rates(item, defaults, source)
+            _check_pairs(item, defaults, source)
             cfg = build_cfg(_with_defaults(item, defaults), source=source, allow_unique_id=True, quiet=True)
         meta = make_meta(hass, cfg)
         names = explicit_names.setdefault(cfg.key, set())
@@ -303,11 +310,13 @@ async def async_setup_entry_loader(
 
                 # -------- CREATE (numeric sources only) --------
                 # (or a source not ready yet, unknown, whose filtered entity exists: it was
-                # numeric before — a new one waits for its first number, on the dynamic path)
+                # numeric before — a new one waits for its first number, on the dynamic path;
+                # a number over the range set to unknown: the same)
                 st = hass.states.get(eid)
-                if st is None or not _is_measurement(st, attribute):
+                value = None if st is None else _measurement(st, attribute)
+                if cfg.in_range(value) is None:
                     registered = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, make_meta(hass, cfg).unique_id)
-                    if st is None or st.state != "unknown" or registered is None:
+                    if st is None or (value is None and st.state != "unknown") or registered is None:
                         continue
 
                 # (past the limit, the scan goes on: the sources it finds still keep their
@@ -427,7 +436,8 @@ async def async_setup_entry_loader(
                 continue
             seen_keys.add(key)
 
-            if not _is_measurement(st, attribute):
+            value = _measurement(st, attribute)
+            if value is None:
                 continue
 
             # (already filtered: nothing to build at each of its changes)
@@ -443,6 +453,10 @@ async def async_setup_entry_loader(
                 allow_unique_id=False,
                 quiet=True,
             )
+
+            # (over the range, set to unknown: waits for its first value in it)
+            if cfg.in_range(value) is None:
+                continue
 
             meta = make_meta(hass, cfg)
 

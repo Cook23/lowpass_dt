@@ -222,10 +222,14 @@ class LowpassDtSensor(SensorEntity, RestoreEntity):
     # Source value (numeric extraction with unit detection)
     # ------------------------------------------------------------
     def _source_value(self, state):
-        """Numeric value and optional unit of the source: its state, or its attribute."""
+        """Numeric value and optional unit of the source — its state, or its attribute —,
+        within min_source and max_source. The one place where the source is read: everything
+        after it takes a value ignored (None) as a source unknown."""
         if self.cfg.attribute:
-            return attribute_value(self.cfg.source, self.cfg.attribute, state.attributes)
-        return parse_state(state.state)
+            value, unit = attribute_value(self.cfg.source, self.cfg.attribute, state.attributes)
+        else:
+            value, unit = parse_state(state.state)
+        return self.cfg.in_range(value), unit
 
     def _source_attributes(self, attrs) -> dict:
         """What the entity takes from the source: its attributes, or for an attribute
@@ -528,6 +532,11 @@ class LowpassDtSensor(SensorEntity, RestoreEntity):
         # (None: saved before 1.4.2, told from the restored state below)
         self._restored_silence_shown = lp.get("silence_shown")
         self._restored_silence_source = lp.get("silence_source")
+        # (min_source, max_source set or changed since: the source's value saved is taken
+        # within them — except the 0 held by silence: zero, not a value of the source)
+        self._restored_silence_source = self.cfg.in_range(self._restored_silence_source)
+        if not self._restored_silence_shown:
+            core.x_prev = self.cfg.in_range(core.x_prev)
 
         # EMA filtered signal
         ema = data.get("ema_source", {})

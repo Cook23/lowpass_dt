@@ -6,6 +6,13 @@ This changelog starts at **v1.3.14** — earlier versions were not tracked, exce
 
 ---
 
+## v1.4.12
+
+### Added — the range of the source
+
+- **`min_source`, `max_source`:** the lowest and highest values accepted from the source, one or both. Applied before the filter.
+- **`over_range_source`:** what becomes of a value out of them — `limit` (default), replaced by the bound; `unknown`, ignored as when the source is *unknown*.
+
 ## v1.4.11
 
 ### Fixed

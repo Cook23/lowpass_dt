@@ -13,6 +13,10 @@ CONF_UNIT = "unit"                                # unit_of_measurement, overrid
 CONF_DEVICE_CLASS = "device_class"                # device_class override ('none': no device_class)
 CONF_STATE_CLASS = "state_class"                  # state_class override ('none': no state_class)
 
+CONF_MIN_SOURCE = "min_source"                    # lowest value accepted from the source
+CONF_MAX_SOURCE = "max_source"                    # highest value accepted from the source
+CONF_OVER_RANGE_SOURCE = "over_range_source"      # a value out of them: limit (to the bound) / unknown (ignored)
+
 CONF_NAME = "name"                                # explicit friendly name override
 CONF_PREFIX = "prefix"                            # prefix for generated entity_id
 CONF_SUFFIX = "suffix"                            # suffix for generated friendly_name
