@@ -135,6 +135,42 @@ lowpass_dt:
 
 Every entity that matches and whose value is a number gets its filtered entity, and each filter adapts to its source by itself. See [Patterns](#patterns) for the details.
 
+### Which entry applies
+
+**Only one entry applies to an entity.** When several match it, the order is:
+
+1. **`sensors:` first:** if the entity is named there, that entry applies, whatever the patterns.
+2. **Then `patterns:`, from top to bottom:** the first one that matches applies, the following ones are ignored. So write the most precise patterns first, the widest last.
+
+```yaml
+lowpass_dt:
+  suffix: "*"
+  sensors:
+    - source: sensor.ecowitt_wind_direction
+      tau: 300
+  patterns:
+    - match: "sensor.ecowitt_*_temperature"
+      tau: 1200
+      min_source: -30
+    - match: "sensor.ecowitt_*"
+      tau: 600
+      round: 1
+```
+
+| Entity | Entry that applies | Its settings |
+|---|---|---|
+| `sensor.ecowitt_wind_direction` | the one in `sensors:` | `tau: 300` |
+| `sensor.ecowitt_outdoor_temperature` | the first pattern | `tau: 1200`, `min_source: -30` |
+| `sensor.ecowitt_humidity` | the second pattern | `tau: 600`, `round: 1` |
+
+**The settings of several entries never add up:** the temperature does not get `round: 1` from the second pattern. Only the options given directly under `lowpass_dt:` complete every entry, here `suffix` — see [Options for every entry](#options-for-every-entry).
+
+If the two patterns were in the reverse order, `sensor.ecowitt_*` would take the temperatures too, and the other pattern would never be used.
+
+The only way to get several filters on one entity is to name it several times in `sensors:` — see [Several filters on one sensor](#several-filters-on-one-sensor).
+
+An entity's state and each of its attributes count separately: an entry for the state does not prevent another one from filtering an attribute.
+
 ### Options for every entry
 
 An option given directly under `lowpass_dt:` applies to all the entries, of `sensors:` and of `patterns:`. An entry that gives its own keeps it:
@@ -334,8 +370,7 @@ So `max_rate_dt` must be smaller than `min_rate_dt`. If it is not, both take the
 ### Patterns
 
 - A pattern filters the entities, of any domain, whose value is a number. One without a value at startup gets its filtered entity once it has a number. With `attribute`, it filters the entities that have this attribute.
-- An entity named in `sensors:` keeps its own settings: the patterns leave it alone.
-- When an entity matches several patterns, the first in the list applies, for its state and for each attribute.
+- When several entries match the same entity, only one applies — see [Which entry applies](#which-entry-applies).
 - Each pattern creates 100 filtered entities at most.
 
 ### When a source disappears
