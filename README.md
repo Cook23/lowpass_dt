@@ -330,6 +330,7 @@ So `max_rate_dt` must be smaller than `min_rate_dt`. If it is not, both take the
 ### Patterns
 
 - A pattern filters the entities, of any domain, whose value is a number. One without a value at startup gets its filtered entity once it has a number. With `attribute`, it filters the entities that have this attribute.
+- An entity named in `sensors:` keeps its own settings: the patterns leave it alone.
 - When an entity matches several patterns, the first in the list applies, for its state and for each attribute.
 - Each pattern creates 100 filtered entities at most.
 
