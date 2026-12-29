@@ -28,6 +28,9 @@ from .const import (
     CONF_DEBUG,
     CONF_CIRCULAR,
     CONF_SILENCE,
+    CONF_MIN_SOURCE,
+    CONF_MAX_SOURCE,
+    CONF_OVER_RANGE_SOURCE,
     DOMAIN,
 )
 
@@ -130,6 +133,23 @@ class LowpassCfg:
     device_class: str | None = None
     state_class: str | None = None
 
+    # the range accepted from the source
+    min_source: float | None = None
+    max_source: float | None = None
+    over_range_unknown: bool = False
+
+    def in_range(self, value: float | None) -> float | None:
+        """A value of the source as the filter takes it: out of min_source / max_source, the
+        bound, or None (over_range_source: unknown) — as if the source were unknown."""
+        if value is None:
+            return None
+        limited = value
+        if self.min_source is not None:
+            limited = max(limited, self.min_source)
+        if self.max_source is not None:
+            limited = min(limited, self.max_source)
+        return None if limited != value and self.over_range_unknown else limited
+
     @property
     def key(self) -> str:
         """What the filter reads: the source, or the source and one of its attributes."""
@@ -182,6 +202,29 @@ def parse_rates(item: dict, source: str, warn, warn_conflict) -> tuple[float, fl
         warn_conflict("Invalid max_rate_dt=%r >= min_rate_dt=%r for %r, publish interval must satisfy max_rate_dt < min_rate_dt, using defaults 10.0 and 3600.0", item.get(CONF_MAX_RATE_DT), item.get(CONF_MIN_RATE_DT), source)
         return 10.0, 3600.0
     return max_rate_dt, min_rate_dt
+
+
+# ------------------------------------------------------------
+# min_source and max_source, checked together
+# ------------------------------------------------------------
+def _bound(item: dict, key: str, warn) -> float | None:
+    raw = item.get(key)
+    if raw is None:
+        return None
+    value = None if isinstance(raw, bool) else _float_or_default(raw, None)
+    if value is None or not math.isfinite(value):
+        warn("Invalid %s=%r, must be a number, ignored", key, raw)
+        return None
+    return value
+
+
+def parse_source_range(item: dict, source: str, warn, warn_conflict) -> tuple[float | None, float | None]:
+    min_source = _bound(item, CONF_MIN_SOURCE, warn)
+    max_source = _bound(item, CONF_MAX_SOURCE, warn)
+    if min_source is not None and max_source is not None and min_source >= max_source:
+        warn_conflict("Invalid min_source=%r >= max_source=%r for %r, min_source must be smaller than max_source, both ignored", item.get(CONF_MIN_SOURCE), item.get(CONF_MAX_SOURCE), source)
+        return None, None
+    return min_source, max_source
 
 
 # ------------------------------------------------------------
@@ -242,6 +285,14 @@ def build_cfg(item: dict, *, source: str, allow_unique_id: bool = False, quiet: 
             rounding = int(value)
 
     max_rate_dt, min_rate_dt = parse_rates(item, source, warn, warn)
+
+    # range accepted from the source
+    min_source, max_source = parse_source_range(item, source, warn, warn)
+    over_range = item.get(CONF_OVER_RANGE_SOURCE)
+    if over_range is not None:
+        over_range = str(over_range).strip().lower()
+        if over_range not in ("limit", "unknown"):
+            warn("Invalid over_range_source=%r, must be limit or unknown, using default limit", item.get(CONF_OVER_RANGE_SOURCE))
 
     # prefix
     prefix = item.get(CONF_PREFIX, "lp_")
@@ -347,6 +398,9 @@ def build_cfg(item: dict, *, source: str, allow_unique_id: bool = False, quiet: 
         unique_id=unique_id,
         debug=debug,
         silence=silence,
+        min_source=min_source,
+        max_source=max_source,
+        over_range_unknown=over_range == "unknown",
     )
 
 

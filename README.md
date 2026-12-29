@@ -29,6 +29,7 @@ Lowpass DT is also designed to avoid flooding the Recorder, by keeping only what
 
 See [CHANGELOG.md](https://github.com/Cook23/lowpass_dt/blob/v1.4-dev/CHANGELOG.md) for the detail, version by version.
 
+- **v1.4.12** — A range for the source's values (`min_source`, `max_source`): a wrong reading no longer disturbs the filter.
 - **v1.4.10** — Options given once for every entry (`suffix`, `tau`…).
 - **v1.4.9** — The filtered entity shown on its source's device, with its area.
 - **v1.4.4** — Several filters on one source, each with its own `name`.
@@ -133,6 +134,42 @@ lowpass_dt:
 ```
 
 Every entity that matches and whose value is a number gets its filtered entity, and each filter adapts to its source by itself. See [Patterns](#patterns) for the details.
+
+### Which entry applies
+
+**Only one entry applies to an entity.** When several match it, the order is:
+
+1. **`sensors:` first:** if the entity is named there, that entry applies, whatever the patterns.
+2. **Then `patterns:`, from top to bottom:** the first one that matches applies, the following ones are ignored. So write the most precise patterns first, the widest last.
+
+```yaml
+lowpass_dt:
+  suffix: "*"
+  sensors:
+    - source: sensor.ecowitt_wind_direction
+      tau: 300
+  patterns:
+    - match: "sensor.ecowitt_*_temperature"
+      tau: 1200
+      min_source: -30
+    - match: "sensor.ecowitt_*"
+      tau: 600
+      round: 1
+```
+
+| Entity | Entry that applies | Its settings |
+|---|---|---|
+| `sensor.ecowitt_wind_direction` | the one in `sensors:` | `tau: 300` |
+| `sensor.ecowitt_outdoor_temperature` | the first pattern | `tau: 1200`, `min_source: -30` |
+| `sensor.ecowitt_humidity` | the second pattern | `tau: 600`, `round: 1` |
+
+**The settings of several entries never add up:** the temperature does not get `round: 1` from the second pattern. Only the options given directly under `lowpass_dt:` complete every entry, here `suffix` — see [Options for every entry](#options-for-every-entry).
+
+If the two patterns were in the reverse order, `sensor.ecowitt_*` would take the temperatures too, and the other pattern would never be used.
+
+The only way to get several filters on one entity is to name it several times in `sensors:` — see [Several filters on one sensor](#several-filters-on-one-sensor).
+
+An entity's state and each of its attributes count separately: an entry for the state does not prevent another one from filtering an attribute.
 
 ### Options for every entry
 
@@ -306,6 +343,9 @@ So `max_rate_dt` must be smaller than `min_rate_dt`. If it is not, both take the
 | `device_class` | string | — | the source's | Device class of the filtered entity: one of Home Assistant's, or `none` |
 | `state_class` | string | — | the source's | State class of the filtered entity: `measurement`, `total`…, or `none` |
 | `attribute` | string | — | None | Filter this attribute instead of the state, or a sub-attribute by its path (`forecast.0.temperature`) — see [Filtering an attribute](#filtering-an-attribute) |
+| `min_source` | float | the source's | none | Lowest value accepted from the source — see [Range of the source](#range-of-the-source) |
+| `max_source` | float | the source's | none | Highest value accepted from the source |
+| `over_range_source` | string | — | `limit` | What becomes of a value out of that range: `limit` or `unknown` |
 | `tau` | float | seconds | 60 | How strongly it smooths — see [Fine-Tuning](#1-tau-how-strongly-it-smooths) |
 | `prefix` | string | — | `lp_` | Start of the entity_id: `sensor.power` gives `sensor.lp_power` |
 | `suffix` | string | — | `(Filtered)` | Suffix of the name: *Pressure (Filtered)* — see [Names and devices](#names-and-devices) |
@@ -330,7 +370,7 @@ So `max_rate_dt` must be smaller than `min_rate_dt`. If it is not, both take the
 ### Patterns
 
 - A pattern filters the entities, of any domain, whose value is a number. One without a value at startup gets its filtered entity once it has a number. With `attribute`, it filters the entities that have this attribute.
-- When an entity matches several patterns, the first in the list applies, for its state and for each attribute.
+- When several entries match the same entity, only one applies — see [Which entry applies](#which-entry-applies).
 - Each pattern creates 100 filtered entities at most.
 
 ### When a source disappears
@@ -338,6 +378,29 @@ So `max_rate_dt` must be smaller than `min_rate_dt`. If it is not, both take the
 - **Found by a pattern:** its filtered entity is kept at the first start of Home Assistant without the source, shown *no longer provided by the integration*, and removed at the next restart if the source is still missing. A source that is only late gets its filtered entity back as it was.
 - **Named in `sensors:`:** its filtered entity stays as long as the entry does. Once you remove the entry, it goes the same way, at the second restart.
 - **The whole `lowpass_dt:` section removed:** all the filtered entities are removed at once.
+
+### Range of the source
+
+Some sensors give a wrong value now and then: 85 °C or -127 °C from a faulty probe, -2 W from a meter at rest. Set the lowest and the highest value you accept, or only one of them:
+
+```yaml
+lowpass_dt:
+  sensors:
+    - source: sensor.power
+      min_source: 0                 # -2 W counts as 0 W
+  patterns:
+    - match: "sensor.*_temperature"
+      min_source: -30
+      max_source: 60
+      over_range_source: unknown    # 85 °C is ignored
+```
+
+`over_range_source` chooses what becomes of a value below `min_source` or above `max_source`:
+
+- **`limit` (default):** it is replaced by the bound. For a value that goes slightly over.
+- **`unknown`:** it is ignored, as when the sensor itself is *unknown*: the filter goes on with the last good value. For a value that makes no sense. If it lasts, the sensor is considered silent — see [During a silence](#during-a-silence).
+
+The range is in the unit of the filtered entity: for a light's brightness, in `%`.
 
 ### Angles
 

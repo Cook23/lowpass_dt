@@ -652,3 +652,39 @@ async def test_broad_pattern_takes_the_sensors_first(hass: HomeAssistant, monkey
     await setup_lowpass(hass, patterns=[{"match": "*"}])
     assert lowpass_ids(hass) == ["sensor.lp_a", "sensor.lp_z"]
     assert hass.states.get("sensor.lp_a").attributes["source"] == "sensor.a"
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("at_start", [True, False])
+async def test_which_entry_applies(hass: HomeAssistant, at_start, reverse):
+    """The README's example (Which entry applies): one entry only, its settings never added
+    to another's; an attribute apart from the state."""
+    names = ("wind_direction", "outdoor_temperature", "humidity")
+
+    async def values(v):
+        for n in names:
+            hass.states.async_set(f"sensor.ecowitt_{n}", v, {**ATTRS, "level": 5})
+        await hass.async_block_till_done()
+
+    if at_start:
+        await values("10")
+    patterns = [
+        {"match": "sensor.ecowitt_*_temperature", "tau": 1200, "min_source": -30},
+        {"match": "sensor.ecowitt_*", "tau": 600, "round": 1},
+    ]
+    await setup_lowpass(
+        hass,
+        suffix="*",
+        sensors=[{"source": "sensor.ecowitt_wind_direction", "tau": 300}],
+        patterns=(patterns[::-1] if reverse else patterns) + [{"match": "sensor.ecowitt_*", "attribute": "level", "tau": 7}],
+    )
+    await values("11")
+    get = hass.data["entity_components"]["sensor"].get_entity
+    got = {n: (c.tau, c.min_source, c.rounding, c.suffix) for n in names for c in [get(f"sensor.lp_ecowitt_{n}").cfg]}
+    assert got == {
+        "wind_direction": (300, None, None, "*"),
+        "outdoor_temperature": (600, None, 1, "*") if reverse else (1200, -30, None, "*"),
+        "humidity": (600, None, 1, "*"),
+    }
+    assert {get(f"sensor.lp_ecowitt_{n}_level").cfg.tau for n in names} == {7}
+    assert len(lowpass_ids(hass)) == 6
